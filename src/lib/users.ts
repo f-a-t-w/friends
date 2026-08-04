@@ -1,0 +1,87 @@
+import "server-only";
+
+import { eq, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+
+/** Public-safe user fields. Never widen this to include the password hash. */
+export const publicUserColumns = {
+  id: users.id,
+  username: users.username,
+  displayName: users.displayName,
+  avatarSeed: users.avatarSeed,
+  bio: users.bio,
+} as const;
+
+export type PublicUser = {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarSeed: string;
+  bio: string | null;
+};
+
+export async function getUserByEmail(email: string) {
+  return db.query.users.findFirst({
+    where: eq(users.email, email.toLowerCase()),
+  });
+}
+
+export async function getUserById(id: string) {
+  return db.query.users.findFirst({ where: eq(users.id, id) });
+}
+
+export async function getPublicUserById(
+  id: string,
+): Promise<PublicUser | undefined> {
+  const rows = await db
+    .select(publicUserColumns)
+    .from(users)
+    .where(eq(users.id, id))
+    .limit(1);
+  return rows[0];
+}
+
+export async function isEmailTaken(email: string) {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email.toLowerCase()))
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function isUsernameTaken(username: string, exceptUserId?: string) {
+  const rows = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.username, username.toLowerCase()))
+    .limit(1);
+  return rows.length > 0 && rows[0].id !== exceptUserId;
+}
+
+/**
+ * Finds users by exact email or by username/display-name prefix. Email is
+ * matched exactly only — a substring search would turn this into an address
+ * harvester.
+ */
+export async function searchUsers(
+  query: string,
+  limit = 20,
+): Promise<PublicUser[]> {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return [];
+
+  const prefix = `${q.replaceAll("%", "").replaceAll("_", "")}%`;
+  return db
+    .select(publicUserColumns)
+    .from(users)
+    .where(
+      or(
+        eq(users.email, q),
+        sql`lower(${users.username}) like ${prefix}`,
+        sql`lower(${users.displayName}) like ${prefix}`,
+      ),
+    )
+    .limit(limit);
+}

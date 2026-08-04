@@ -1,0 +1,167 @@
+"use server";
+
+import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { generateAvatarSeed } from "@/lib/avatar";
+import { searchCities } from "@/lib/geo/cities";
+import { clearMyLocation, setSharing, setUserLocation } from "@/lib/locations";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { requireUserId } from "@/lib/session";
+import { getUserById, isUsernameTaken } from "@/lib/users";
+import {
+  bioSchema,
+  coordinateSchema,
+  displayNameSchema,
+  fieldErrors,
+  passwordSchema,
+  usernameSchema,
+} from "@/lib/validation";
+
+export type ActionResult = {
+  ok?: boolean;
+  message?: string;
+  errors?: Record<string, string>;
+};
+
+const profileSchema = z.object({
+  displayName: displayNameSchema,
+  username: usernameSchema,
+  bio: bioSchema,
+});
+
+export async function updateProfileAction(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const userId = await requireUserId();
+
+  const parsed = profileSchema.safeParse({
+    displayName: formData.get("displayName"),
+    username: formData.get("username"),
+    bio: formData.get("bio") || undefined,
+  });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+
+  if (await isUsernameTaken(parsed.data.username, userId)) {
+    return { errors: { username: "That username is taken." } };
+  }
+
+  await db
+    .update(users)
+    .set({
+      displayName: parsed.data.displayName,
+      username: parsed.data.username,
+      bio: parsed.data.bio ?? null,
+    })
+    .where(eq(users.id, userId));
+
+  revalidatePath("/settings");
+  revalidatePath("/");
+  return { ok: true, message: "Profile saved." };
+}
+
+export async function rerollAvatarAction(): Promise<{ avatarSeed: string }> {
+  const userId = await requireUserId();
+  const avatarSeed = generateAvatarSeed();
+  await db.update(users).set({ avatarSeed }).where(eq(users.id, userId));
+  revalidatePath("/settings");
+  revalidatePath("/");
+  return { avatarSeed };
+}
+
+/**
+ * Takes a precise coordinate, fuzzes it to a ~25km cell and stores only that.
+ * The value passed in is never persisted.
+ */
+export async function setLocationAction(input: {
+  lat: number;
+  lon: number;
+}): Promise<
+  ActionResult & { lat?: number; lon?: number; label?: string | null }
+> {
+  const userId = await requireUserId();
+
+  const parsed = coordinateSchema.safeParse(input);
+  if (!parsed.success) return { errors: { location: "Invalid coordinates." } };
+
+  const stored = await setUserLocation(userId, parsed.data);
+
+  revalidatePath("/settings");
+  revalidatePath("/");
+  return {
+    ok: true,
+    message: "Location updated.",
+    lat: stored.lat,
+    lon: stored.lon,
+    label: stored.label,
+  };
+}
+
+export async function setSharingAction(
+  sharing: boolean,
+): Promise<ActionResult> {
+  const userId = await requireUserId();
+  await setSharing(userId, sharing);
+  revalidatePath("/settings");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function clearLocationAction(): Promise<ActionResult> {
+  const userId = await requireUserId();
+  await clearMyLocation(userId);
+  revalidatePath("/settings");
+  revalidatePath("/");
+  return { ok: true, message: "Location removed." };
+}
+
+export async function searchCitiesAction(query: string) {
+  await requireUserId();
+  return searchCities(query);
+}
+
+const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: passwordSchema,
+});
+
+export async function changePasswordAction(
+  _prev: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const userId = await requireUserId();
+
+  const parsed = passwordChangeSchema.safeParse({
+    currentPassword: formData.get("currentPassword"),
+    newPassword: formData.get("newPassword"),
+  });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+
+  const user = await getUserById(userId);
+  if (!user) return { errors: { form: "Account not found." } };
+
+  const ok = await verifyPassword(
+    parsed.data.currentPassword,
+    user.passwordHash,
+  );
+  if (!ok) {
+    return { errors: { currentPassword: "That's not your current password." } };
+  }
+
+  await db
+    .update(users)
+    .set({ passwordHash: await hashPassword(parsed.data.newPassword) })
+    .where(eq(users.id, userId));
+
+  return { ok: true, message: "Password changed." };
+}
+
+export async function deleteAccountAction(): Promise<void> {
+  const userId = await requireUserId();
+  // Every other table references users with onDelete: cascade, so this removes
+  // locations, friendships, invites, conversations and messages too.
+  await db.delete(users).where(eq(users.id, userId));
+}

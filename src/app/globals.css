@@ -1,26 +1,83 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Deep space background the globe sits in. */
+  --background: #05070f;
+  --surface: #0b1020;
+  --surface-raised: #121a30;
+  --border: #1e2942;
+  --border-strong: #2c3a5c;
+
+  --foreground: #e8ecf7;
+  --muted: #8e9ab8;
+  --faint: #5c688a;
+
+  --accent: #5b8cff;
+  --accent-hover: #7aa2ff;
+  --accent-soft: #5b8cff1f;
+  --danger: #ff6b81;
+  --success: #4ade80;
+
+  /* Globe palette, mirrored in src/lib/globe-theme.ts for Cesium. */
+  --ocean: #0a1026;
+  --land: #1b2745;
+  --land-stroke: #33456e;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  height: 100%;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Cesium injects its own widget chrome; we drive all UI from React. */
+.cesium-widget-credits,
+.cesium-viewer-bottom {
+  /* biome-ignore lint/complexity/noImportantStyles: Cesium sets this inline
+     from JS, so nothing weaker overrides it. */
+  display: none !important;
+}
+
+.cesium-widget canvas {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: a reduced-motion opt-out
+       has to beat every component's own transition. */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: same. */
+    transition-duration: 0.01ms !important;
+  }
 }

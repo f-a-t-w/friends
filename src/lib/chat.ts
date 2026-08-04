@@ -1,0 +1,218 @@
+import "server-only";
+
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { conversations, messages, users } from "@/db/schema";
+import { areFriends } from "@/lib/friends";
+import { type PublicUser, publicUserColumns } from "@/lib/users";
+
+/** Pairs are stored in lexicographic order so a conversation is unique. */
+function orderPair(a: string, b: string): [string, string] {
+  return a < b ? [a, b] : [b, a];
+}
+
+export type ChatMessage = {
+  id: string;
+  body: string;
+  createdAt: number;
+  mine: boolean;
+};
+
+export async function findConversation(userId: string, otherId: string) {
+  const [a, b] = orderPair(userId, otherId);
+  return db.query.conversations.findFirst({
+    where: and(eq(conversations.userAId, a), eq(conversations.userBId, b)),
+  });
+}
+
+/**
+ * Conversations only exist between accepted friends — this is the authorization
+ * boundary for the whole chat feature.
+ */
+export async function getOrCreateConversation(userId: string, otherId: string) {
+  if (userId === otherId) return null;
+  if (!(await areFriends(userId, otherId))) return null;
+
+  const existing = await findConversation(userId, otherId);
+  if (existing) return existing;
+
+  const [a, b] = orderPair(userId, otherId);
+  const [created] = await db
+    .insert(conversations)
+    .values({ userAId: a, userBId: b })
+    .onConflictDoNothing()
+    .returning();
+
+  // onConflictDoNothing returns nothing when another request won the race.
+  return created ?? (await findConversation(userId, otherId)) ?? null;
+}
+
+/** Confirms the caller is a participant. Never trust a conversation id. */
+export async function assertParticipant(
+  conversationId: string,
+  userId: string,
+) {
+  const conversation = await db.query.conversations.findFirst({
+    where: eq(conversations.id, conversationId),
+  });
+  if (!conversation) return null;
+  if (conversation.userAId !== userId && conversation.userBId !== userId) {
+    return null;
+  }
+  return conversation;
+}
+
+export function otherParticipant(
+  conversation: { userAId: string; userBId: string },
+  userId: string,
+) {
+  return conversation.userAId === userId
+    ? conversation.userBId
+    : conversation.userAId;
+}
+
+export async function listMessages(
+  conversationId: string,
+  userId: string,
+  since?: number,
+): Promise<ChatMessage[]> {
+  const rows = await db
+    .select({
+      id: messages.id,
+      body: messages.body,
+      createdAt: messages.createdAt,
+      senderId: messages.senderId,
+    })
+    .from(messages)
+    .where(
+      since
+        ? and(
+            eq(messages.conversationId, conversationId),
+            gt(messages.createdAt, new Date(since)),
+          )
+        : eq(messages.conversationId, conversationId),
+    )
+    .orderBy(messages.createdAt)
+    .limit(500);
+
+  return rows.map((row) => ({
+    id: row.id,
+    body: row.body,
+    createdAt: row.createdAt.getTime(),
+    mine: row.senderId === userId,
+  }));
+}
+
+export async function sendMessage(
+  conversationId: string,
+  senderId: string,
+  body: string,
+) {
+  const trimmed = body.trim();
+  if (!trimmed) return null;
+
+  const [created] = await db
+    .insert(messages)
+    .values({ conversationId, senderId, body: trimmed.slice(0, 2000) })
+    .returning();
+  return created;
+}
+
+/** Marks everything the *other* person sent as read. */
+export async function markConversationRead(
+  conversationId: string,
+  userId: string,
+) {
+  await db
+    .update(messages)
+    .set({ readAt: new Date() })
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        ne(messages.senderId, userId),
+        isNull(messages.readAt),
+      ),
+    );
+}
+
+export async function countUnreadMessages(userId: string): Promise<number> {
+  const rows = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(messages)
+    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+    .where(
+      and(
+        ne(messages.senderId, userId),
+        isNull(messages.readAt),
+        or(
+          eq(conversations.userAId, userId),
+          eq(conversations.userBId, userId),
+        ),
+      ),
+    );
+  return Number(rows[0]?.count ?? 0);
+}
+
+export type ConversationSummary = {
+  conversationId: string;
+  other: PublicUser;
+  lastMessage: string | null;
+  lastMessageAt: number | null;
+  unread: number;
+};
+
+export async function listConversations(
+  userId: string,
+): Promise<ConversationSummary[]> {
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(
+      or(eq(conversations.userAId, userId), eq(conversations.userBId, userId)),
+    );
+  if (rows.length === 0) return [];
+
+  const otherIds = rows.map((row) => otherParticipant(row, userId));
+  const people = await db
+    .select(publicUserColumns)
+    .from(users)
+    .where(inArray(users.id, otherIds));
+  const peopleById = new Map(people.map((p) => [p.id, p]));
+
+  const summaries = await Promise.all(
+    rows.map(async (row): Promise<ConversationSummary | null> => {
+      const [last] = await db
+        .select({ body: messages.body, createdAt: messages.createdAt })
+        .from(messages)
+        .where(eq(messages.conversationId, row.id))
+        .orderBy(desc(messages.createdAt))
+        .limit(1);
+
+      const [unread] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, row.id),
+            ne(messages.senderId, userId),
+            isNull(messages.readAt),
+          ),
+        );
+
+      const other = peopleById.get(otherParticipant(row, userId));
+      if (!other) return null;
+
+      return {
+        conversationId: row.id,
+        other,
+        lastMessage: last?.body ?? null,
+        lastMessageAt: last?.createdAt.getTime() ?? null,
+        unread: Number(unread?.count ?? 0),
+      };
+    }),
+  );
+
+  return summaries
+    .filter((s) => s !== null)
+    .sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
+}
