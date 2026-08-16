@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex min-h-full flex-1 items-center justify-center overflow-hidden px-4 py-12">
-      {/* Ambient globe-glow, echoing the map without loading Cesium here. */}
+      {/* Ambient atlas glow, echoing the map without loading it here. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-1/2 size-[820px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-70"

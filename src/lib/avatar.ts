@@ -1,7 +1,7 @@
 /**
  * Deterministic avatars: a two-tone gradient disc with initials, derived
  * entirely from a seed string. No uploads, no storage, no network — the same
- * math runs as inline SVG in the DOM and as a canvas painting on globe markers.
+ * math runs as inline SVG in the DOM and as a canvas painting on map markers.
  *
  * Isomorphic: no server-only imports, safe in client components.
  */

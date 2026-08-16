@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { GlobeCanvas } from "@/components/globe/globe-canvas";
+import { MapCanvas } from "@/components/map/map-canvas";
 import { Button, cn, Spinner } from "@/components/ui/controls";
 import { Section } from "@/components/ui/section";
 import { relativeTime } from "@/lib/format";
@@ -12,6 +12,8 @@ import {
   setLocationAction,
   setSharingAction,
 } from "./actions";
+import { Toggle } from "@/components/ui/toggle";
+import { Switch } from "@/components/ui/switch";
 
 type StoredLocation = {
   lat: number;
@@ -101,7 +103,7 @@ export function LocationSection({
 
         <UseMyLocation onResolved={save} pending={saving} onError={setError} />
         <CitySearch onPick={save} pending={saving} />
-        <PickOnGlobe location={location} onPick={save} pending={saving} />
+        <PickOnMap location={location} onPick={save} pending={saving} />
 
         {error && (
           <p role="alert" className="text-[13px] text-danger">
@@ -159,25 +161,10 @@ function SharingToggle({
             : "You're hidden from every map, including friends who already added you."}
         </p>
       </div>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={sharing}
-        aria-label="Share my location with friends"
-        onClick={() => onChange(!sharing)}
-        className={cn(
-          "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-          sharing ? "bg-accent" : "bg-border-strong",
-        )}
-      >
-        <span
-          className={cn(
-            "absolute top-0.5 size-5 rounded-full bg-white transition-transform",
-            sharing ? "translate-x-[22px]" : "translate-x-0.5",
-          )}
-        />
-      </button>
+      <Switch
+        checked={sharing}
+        onCheckedChange={onChange}
+      />
     </div>
   );
 }
@@ -302,7 +289,7 @@ function CitySearch({
   );
 }
 
-function PickOnGlobe({
+function PickOnMap({
   location,
   onPick,
   pending,
@@ -317,21 +304,21 @@ function PickOnGlobe({
   return (
     <Method
       step="3"
-      title="Drop a pin on the globe"
+      title="Drop a pin on the map"
       hint="Click anywhere on the map. The point you click is fuzzed the same way."
     >
       <div className="flex flex-col gap-3">
         <Button variant="secondary" onClick={() => setOpen((v) => !v)}>
-          {open ? "Hide the globe" : "Open the globe"}
+          {open ? "Hide the map" : "Open the map"}
         </Button>
 
         {open && (
           <div className="relative h-72 overflow-hidden rounded-lg border border-border bg-background">
-            <GlobeCanvas
+            <MapCanvas
               markers={[]}
               pickMode
               pin={location ? { lat: location.lat, lon: location.lon } : null}
-              onPick={({ lat, lon }) => {
+              onPickAction={({ lat, lon }) => {
                 if (pending || pickedRef.current) return;
                 pickedRef.current = true;
                 onPick(lat, lon);

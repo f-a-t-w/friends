@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Figtree, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { cn } from "@/lib/utils";
+
+const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -34,7 +37,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={cn(
+        "h-full dark antialiased font-sans",
+        geistSans.variable,
+        geistMono.variable,
+        figtree.variable,
+      )}
     >
       <body className="flex min-h-full flex-col bg-background text-foreground">
         {children}

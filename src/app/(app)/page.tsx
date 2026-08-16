@@ -5,7 +5,7 @@ import { MapView } from "./map-view";
 
 export const metadata = { title: "Map" };
 
-export default async function GlobePage() {
+export default async function MapPage() {
   const session = await requireSession();
 
   const [markers, myLocation, friends] = await Promise.all([

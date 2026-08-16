@@ -1,10 +1,9 @@
 import { avatarColors, initials } from "@/lib/avatar";
 
 /**
- * Paints an avatar pin to an offscreen canvas for use as a Cesium billboard
- * image. Cesium's BillboardGraphics.image accepts an HTMLCanvasElement
- * directly, and our avatars are generated rather than uploaded, so markers need
- * no image loading at all.
+ * Paints an avatar pin to an offscreen canvas for the MapLibre symbol layer.
+ * Our avatars are generated rather than uploaded, so markers need no image
+ * loading at all.
  */
 
 const SIZE = 128;

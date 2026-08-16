@@ -9,6 +9,6 @@ export { auth as proxy } from "@/auth";
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|cesium|geo|favicon.ico|.*\\.svg$).*)",
+    "/((?!api|_next/static|_next/image|map|geo|favicon.ico|.*\\.svg$).*)",
   ],
 };

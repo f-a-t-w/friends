@@ -2,11 +2,12 @@
  * Fetches Natural Earth vector data (public domain) and writes the two trimmed
  * artifacts the app actually ships:
  *
- *   public/geo/countries.geojson  — country outlines drawn on the globe
+ *   public/geo/countries.geojson  — local offline atlas fallback outlines
  *   src/lib/geo/cities.json       — offline city search + reverse labels
  *
  * The outputs are committed, so this only needs re-running to refresh the data.
- * Cesium ships no vector data of its own.
+ * The MapLibre fallback reads only the country outlines; server-side city data
+ * remains the offline search and reverse-label gazetteer.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -74,20 +75,6 @@ const cities = placesRaw.features
   })
   .filter((c) => c.n && c.c)
   .sort((a, b) => b.p - a.p);
-
-// --- City labels: a small client-side subset, shown on the globe only when
-// zoomed in. Without them the view at maximum zoom is a featureless plane.
-const labels = cities.slice(0, 900).map((c) => ({
-  n: c.n,
-  lat: c.lat,
-  lon: c.lon,
-  p: c.p,
-}));
-await writeFile(
-  path.join(root, "public", "geo", "city-labels.json"),
-  JSON.stringify(labels),
-);
-console.log(`[geo] city-labels.json — ${labels.length} cities`);
 
 await mkdir(path.join(root, "src", "lib", "geo"), { recursive: true });
 await writeFile(

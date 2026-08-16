@@ -2,7 +2,7 @@ import { getFriendMarkers } from "@/lib/locations";
 import { requireUserId } from "@/lib/session";
 
 /**
- * Polled marker feed for the globe.
+ * Polled marker feed for the map.
  *
  * Every coordinate here was fuzzed to a ~25km cell before it was ever stored —
  * there is no precise value in the database to leak.

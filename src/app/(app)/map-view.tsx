@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GlobeHandle } from "@/components/globe/globe";
-import { GlobeCanvas } from "@/components/globe/globe-canvas";
+import type { MapHandle } from "@/components/map/map";
+import { MapCanvas } from "@/components/map/map-canvas";
 import { Avatar } from "@/components/ui/avatar";
 import type { FriendMarker } from "@/lib/locations";
 
@@ -18,10 +18,10 @@ export function MapView({ initialMarkers, myLocation, hasFriends }: Props) {
   const [markers, setMarkers] = useState(initialMarkers);
   const [focusUserId, setFocusUserId] = useState<string | null>(null);
   const [rosterOpen, setRosterOpen] = useState(false);
-  const globeRef = useRef<GlobeHandle | null>(null);
+  const mapRef = useRef<MapHandle | null>(null);
 
-  const onReady = useCallback((handle: GlobeHandle) => {
-    globeRef.current = handle;
+  const onReady = useCallback((handle: MapHandle) => {
+    mapRef.current = handle;
   }, []);
 
   // Friends' positions change rarely, so a slow poll is plenty. Pauses while
@@ -55,20 +55,20 @@ export function MapView({ initialMarkers, myLocation, hasFriends }: Props) {
   function showOnMap(marker: FriendMarker) {
     setFocusUserId(marker.id);
     setRosterOpen(false);
-    globeRef.current?.focusOn(marker.lon, marker.lat);
+    mapRef.current?.focusOn(marker.lon, marker.lat);
   }
 
   return (
     <div className="relative size-full">
-      <GlobeCanvas
+      <MapCanvas
         markers={markers}
         pin={myLocation}
         focusUserId={focusUserId}
-        onReady={onReady}
+        onReadyAction={onReady}
         className="absolute inset-0"
       />
 
-      {/* Ambient vignette, keeps the UI legible over the globe. */}
+      {/* Ambient vignette keeps the UI legible over the map. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"

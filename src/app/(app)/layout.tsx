@@ -15,8 +15,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <SessionProvider session={session}>
-      {/* The globe fills the viewport and the bar floats over it, so the map is
-          never pushed down or cropped. */}
+      {/* The map fills the viewport and the bar floats over it, so it is never
+          pushed down or cropped. */}
       <div className="relative flex h-dvh flex-col overflow-hidden">
         <MenuBar
           user={session.user}

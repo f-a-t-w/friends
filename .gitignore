@@ -38,8 +38,6 @@ yarn-error.log*
 /sqlite.db
 /sqlite.db-*
 
-# cesium static assets, copied from node_modules by scripts/copy-cesium.mjs
-/public/cesium
 
 # vercel
 .vercel

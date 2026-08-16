@@ -1,6 +1,6 @@
 /**
  * Dev helper: signs in as the demo account and screenshots a page, reporting
- * console errors and any request that leaks to cesium.com.
+ * console errors and any off-origin map request.
  *
  *   node scripts/shoot.mjs <path> <outfile> [waitMs]
  */
@@ -24,13 +24,16 @@ const context = await browser.newContext({
 const page = await context.newPage();
 
 const errors = [];
-const ionRequests = [];
+const offOriginRequests = [];
 page.on("console", (m) => {
   if (m.type() === "error") errors.push(m.text());
 });
 page.on("pageerror", (e) => errors.push(`PAGEERROR: ${e.message}`));
 page.on("request", (r) => {
-  if (r.url().includes("cesium.com")) ionRequests.push(r.url());
+  const url = new URL(r.url());
+  if (url.origin !== "http://localhost:3000" && url.protocol !== "blob:") {
+    offOriginRequests.push(r.url());
+  }
 });
 
 await page.goto("http://localhost:3000/login", { waitUntil: "networkidle" });
@@ -53,7 +56,8 @@ await page.addStyleTag({
 await page.screenshot({ path: outFile });
 
 console.log(`screenshot: ${outFile}`);
-console.log(`requests to cesium.com: ${ionRequests.length}`);
+console.log(`off-origin requests: ${offOriginRequests.length}`);
+for (const url of offOriginRequests.slice(0, 10)) console.log("   ", url);
 console.log(`console errors: ${errors.length}`);
 for (const e of errors.slice(0, 10)) console.log("   ", e.slice(0, 300));
 

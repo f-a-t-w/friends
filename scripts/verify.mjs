@@ -56,9 +56,11 @@ async function signIn(page, email, password) {
 
 // ---------------------------------------------------------------- demo user
 const demo = await newUser();
-const ionRequests = [];
+const offOriginRequests = [];
 demo.page.on("request", (r) => {
-  if (r.url().includes("cesium.com")) ionRequests.push(r.url());
+  const url = new URL(r.url());
+  if (url.origin !== BASE && url.protocol !== "blob:")
+    offOriginRequests.push(r.url());
 });
 
 await signIn(demo.page, "demo@friends.app", "demo1234");
@@ -66,9 +68,9 @@ check("demo signs in and lands on the map", demo.page.url() === `${BASE}/`);
 
 await demo.page.waitForTimeout(9000);
 check(
-  "no requests reach cesium.com (no Ion)",
-  ionRequests.length === 0,
-  ionRequests.slice(0, 2).join(", "),
+  "map uses only first-party resources",
+  offOriginRequests.length === 0,
+  offOriginRequests.slice(0, 2).join(", "),
 );
 
 const feed = await demo.page.evaluate(async () => {
@@ -344,22 +346,24 @@ check(
   demo.page.url(),
 );
 
-// ------------------------------------------------------- zoom floor holds
+// --------------------------------------------- viewport privacy cap holds
 await demo.page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-await demo.page.waitForTimeout(9000);
-const box = await demo.page.locator("canvas").first().boundingBox();
+await demo.page.waitForTimeout(3000);
+const box = await demo.page.locator(".maplibregl-canvas").first().boundingBox();
 for (let i = 0; i < 60; i++) {
   await demo.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await demo.page.mouse.wheel(0, -400);
 }
-await demo.page.waitForTimeout(2500);
-const height = await demo.page.evaluate(
-  () => window.__globeCameraHeight ?? null,
+await demo.page.waitForTimeout(1000);
+const privacy = await demo.page.evaluate(
+  () => window.__friendsMapPrivacy ?? null,
 );
 check(
-  "camera never descends below the 200km privacy floor",
-  height === null || height >= 199_000,
-  height === null ? "probe unavailable" : `${Math.round(height / 1000)}km`,
+  "map never exceeds the privacy zoom cap",
+  privacy === null || privacy.zoom <= privacy.maxZoom + 0.01,
+  privacy === null
+    ? "probe unavailable"
+    : `zoom ${privacy.zoom.toFixed(2)} / ${privacy.maxZoom.toFixed(2)}`,
 );
 
 console.log("");

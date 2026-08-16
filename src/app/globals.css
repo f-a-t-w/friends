@@ -1,14 +1,18 @@
 @import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Deep space background the globe sits in. */
+  /* Deep-space background for the quiet atlas. */
   --background: #05070f;
+  --foreground: #e8ecf7;
   --surface: #0b1020;
   --surface-raised: #121a30;
   --border: #1e2942;
   --border-strong: #2c3a5c;
-
-  --foreground: #e8ecf7;
   --muted: #8e9ab8;
   --faint: #5c688a;
 
@@ -18,10 +22,39 @@
   --danger: #ff6b81;
   --success: #4ade80;
 
-  /* Globe palette, mirrored in src/lib/globe-theme.ts for Cesium. */
+  /* Broad-scale atlas palette, mirrored in the MapLibre fallback style. */
   --ocean: #0a1026;
   --land: #1b2745;
   --land-stroke: #33456e;
+
+  /* shadcn semantic tokens, tuned to the existing fixed dark theme. */
+  --card: var(--surface-raised);
+  --card-foreground: var(--foreground);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--foreground);
+  --primary: var(--accent);
+  --primary-foreground: #ffffff;
+  --secondary: #19233e;
+  --secondary-foreground: var(--foreground);
+  --muted-foreground: var(--muted);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--danger);
+  --input: var(--border);
+  --ring: var(--accent);
+  --chart-1: #7aa2ff;
+  --chart-2: #4ade80;
+  --chart-3: #fbbf24;
+  --chart-4: #c084fc;
+  --chart-5: #fb7185;
+  --radius: 0.625rem;
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--accent);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--surface-raised);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--accent);
 }
 
 @theme inline {
@@ -38,8 +71,42 @@
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-success: var(--success);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-figtree);
   --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 html,
@@ -48,8 +115,6 @@ body {
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -58,16 +123,30 @@ body {
   background: var(--accent-soft);
 }
 
-/* Cesium injects its own widget chrome; we drive all UI from React. */
-.cesium-widget-credits,
-.cesium-viewer-bottom {
-  /* biome-ignore lint/complexity/noImportantStyles: Cesium sets this inline
-     from JS, so nothing weaker overrides it. */
-  display: none !important;
+/* The map keeps OSM/provider attribution visible. Popup chrome is replaced by
+   the existing React card so it stays consistent with the rest of the app. */
+.maplibregl-canvas {
+  outline: none;
 }
 
-.cesium-widget canvas {
-  outline: none;
+.friends-marker-popup .maplibregl-popup-content {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.friends-marker-popup .maplibregl-popup-tip {
+  border-top-color: var(--surface);
+}
+
+.maplibregl-ctrl-attrib {
+  border-radius: 0.375rem 0 0 0;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--muted);
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--accent-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -79,5 +158,17 @@ body {
     animation-duration: 0.01ms !important;
     /* biome-ignore lint/complexity/noImportantStyles: same. */
     transition-duration: 0.01ms !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
   }
 }
