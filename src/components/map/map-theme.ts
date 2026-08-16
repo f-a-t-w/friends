@@ -1,12 +1,12 @@
 export const MAP_THEME = {
   background: "#05070f",
-  ocean: "#0a1026",
-  land: "#1b2745",
-  landStroke: "#33456e",
-  city: "#9aabd0",
-  cityHalo: "#05070f",
+  ocean: "#80d1d9",
+  land: "#517349",
+  landStroke: "#192417",
+  city: "#192417",
+  cityHalo: "#abe39f",
   accent: "#5b8cff",
-  foreground: "#e8ecf7",
+  foreground: "#d8ecf7",
 } as const;
 
 /** Broad initial view of the world. */
