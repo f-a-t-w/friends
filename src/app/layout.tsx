@@ -1,32 +1,31 @@
 import type { Metadata, Viewport } from "next";
-import { Figtree, Geist, Geist_Mono } from "next/font/google";
+import { Karla, Young_Serif } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 
-const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+const karla = Karla({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-karla",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const youngSerif = Young_Serif({
+  weight: "400",
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-young-serif",
 });
 
 export const metadata: Metadata = {
   title: {
-    default: "friends",
+    default: "friends around the World",
     template: "%s · friends",
   },
   description:
-    "A quiet map of the people you care about — shown to about 25km, never precisely.",
+    "Get your friends on one map. It shows roughly where everyone is, give or take 25 km, and never an exact spot.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#05070f",
-  colorScheme: "dark",
+  themeColor: "#cfe3da",
+  colorScheme: "light",
 };
 
 export default function RootLayout({
@@ -38,10 +37,9 @@ export default function RootLayout({
     <html
       lang="en"
       className={cn(
-        "h-full dark antialiased font-sans",
-        geistSans.variable,
-        geistMono.variable,
-        figtree.variable,
+        "h-full antialiased font-sans",
+        karla.variable,
+        youngSerif.variable,
       )}
     >
       <body className="flex min-h-full flex-col bg-background text-foreground">

@@ -74,7 +74,7 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
       />
 
       {error && (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-base text-danger">
           {error}
         </p>
       )}

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { generateAvatarSeed } from "@/lib/avatar";
+import { AVATAR_ICON_NAMES, generateAvatarSeed, leafColor } from "@/lib/avatar";
 import { searchCities } from "@/lib/geo/cities";
 import { clearMyLocation, setSharing, setUserLocation } from "@/lib/locations";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -58,17 +58,36 @@ export async function updateProfileAction(
     })
     .where(eq(users.id, userId));
 
-  revalidatePath("/settings");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return { ok: true, message: "Profile saved." };
 }
 
+const avatarIconSchema = z.enum(AVATAR_ICON_NAMES).nullable();
+
+/** Chooses the icon on the user's marker. Null goes back to their initials. */
+export async function setAvatarIconAction(
+  icon: string | null,
+): Promise<ActionResult> {
+  const userId = await requireUserId();
+  const parsed = avatarIconSchema.safeParse(icon);
+  if (!parsed.success) return { errors: { icon: "Unknown icon." } };
+
+  await db
+    .update(users)
+    .set({ avatarIcon: parsed.data })
+    .where(eq(users.id, userId));
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Gives the user's marker a different colour. */
 export async function rerollAvatarAction(): Promise<{ avatarSeed: string }> {
   const userId = await requireUserId();
-  const avatarSeed = generateAvatarSeed();
+  const before = leafColor((await getUserById(userId))?.avatarSeed ?? "");
+  let avatarSeed = generateAvatarSeed();
+  while (leafColor(avatarSeed) === before) avatarSeed = generateAvatarSeed();
   await db.update(users).set({ avatarSeed }).where(eq(users.id, userId));
-  revalidatePath("/settings");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return { avatarSeed };
 }
 
@@ -89,8 +108,7 @@ export async function setLocationAction(input: {
 
   const stored = await setUserLocation(userId, parsed.data);
 
-  revalidatePath("/settings");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return {
     ok: true,
     message: "Location updated.",
@@ -105,16 +123,14 @@ export async function setSharingAction(
 ): Promise<ActionResult> {
   const userId = await requireUserId();
   await setSharing(userId, sharing);
-  revalidatePath("/settings");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return { ok: true };
 }
 
 export async function clearLocationAction(): Promise<ActionResult> {
   const userId = await requireUserId();
   await clearMyLocation(userId);
-  revalidatePath("/settings");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   return { ok: true, message: "Location removed." };
 }
 

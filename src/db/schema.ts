@@ -26,9 +26,10 @@ export const users = sqliteTable(
     username: text("username").notNull(),
     displayName: text("display_name").notNull(),
     passwordHash: text("password_hash").notNull(),
-    // Seeds the deterministic gradient+initials avatar. Re-rolling it is how a
-    // user "changes" their picture.
+    // Picks the colour of the user's leaf marker.
     avatarSeed: text("avatar_seed").notNull(),
+    // The icon the user chose for their marker. Null shows their initials.
+    avatarIcon: text("avatar_icon"),
     bio: text("bio"),
     createdAt: createdAt(),
   },

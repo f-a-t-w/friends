@@ -13,6 +13,7 @@ export type FriendMarker = {
   username: string;
   displayName: string;
   avatarSeed: string;
+  avatarIcon: string | null;
   bio: string | null;
   /** Already fuzzed. There is no precise value anywhere in the system. */
   lat: number;
@@ -109,6 +110,7 @@ export async function getFriendMarkers(
             username: row.username,
             displayName: row.displayName,
             avatarSeed: row.avatarSeed,
+            avatarIcon: row.avatarIcon,
             bio: row.bio,
             lat: row.lat,
             lon: row.lon,

@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { Avatar } from "@/components/ui/avatar";
-import { cn, Spinner } from "@/components/ui/controls";
+import { type Ref, useEffect, useRef, useState } from "react";
+import { cn, INPUT_CLASS, Spinner } from "@/components/ui/controls";
 import type { ChatMessage } from "@/lib/chat";
 import { dayLabel, timeOfDay } from "@/lib/format";
 import type { PublicUser } from "@/lib/users";
@@ -11,21 +9,37 @@ import { markReadAction, sendMessageAction } from "./actions";
 
 const POLL_INTERVAL_MS = 4000;
 
+/** Adds messages not already shown, keeping the thread in time order. */
+function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
+  const seen = new Set(current.map((m) => m.id));
+  const fresh = incoming.filter((m) => !seen.has(m.id));
+  if (fresh.length === 0) return current;
+  return [...current, ...fresh].sort((a, b) => a.createdAt - b.createdAt);
+}
+
+/**
+ * The messages and composer of one conversation. The panel supplies the header.
+ */
 export function Thread({
   conversationId,
   other,
   initialMessages,
+  inputRef,
 }: {
   conversationId: string;
   other: PublicUser;
   initialMessages: ChatMessage[];
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   const [messages, setMessages] = useState(initialMessages);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
+  const [sendFailed, setSendFailed] = useState(false);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  // Newest message the server has handed us. Deliberately not advanced by our
+  // own sends: the other person may have written just before one, and polling
+  // from the later timestamp would skip their message.
+  const sinceRef = useRef(initialMessages.at(-1)?.createdAt);
 
   // Poll for the other side's messages. No sockets in this build; the message
   // table and this endpoint are already shaped for a realtime upgrade.
@@ -34,7 +48,7 @@ export function Thread({
 
     async function poll() {
       if (document.visibilityState !== "visible") return;
-      const latest = messagesRef.current.at(-1)?.createdAt;
+      const latest = sinceRef.current;
       try {
         const url = new URL(
           `/api/chat/${conversationId}/messages`,
@@ -47,12 +61,11 @@ export function Thread({
         const data = (await res.json()) as { messages: ChatMessage[] };
         if (cancelled || data.messages.length === 0) return;
 
-        setMessages((current) => {
-          const seen = new Set(current.map((m) => m.id));
-          const fresh = data.messages.filter((m) => !seen.has(m.id));
-          return fresh.length ? [...current, ...fresh] : current;
-        });
-        void markReadAction(conversationId);
+        sinceRef.current = data.messages.at(-1)?.createdAt;
+        setMessages((current) => mergeMessages(current, data.messages));
+        if (data.messages.some((m) => !m.mine)) {
+          await markReadAction(conversationId);
+        }
       } catch {
         // Transient failure — the next tick will pick it up.
       }
@@ -72,7 +85,8 @@ export function Thread({
   // returns the same array), so this only fires on a real change.
   // biome-ignore lint/correctness/useExhaustiveDependencies: intentional trigger
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
+    const scroller = scrollerRef.current;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }, [messages]);
 
   async function send(event: React.FormEvent) {
@@ -81,51 +95,31 @@ export function Thread({
     if (!body || sending) return;
 
     setSending(true);
+    setSendFailed(false);
     setDraft("");
-    const result = await sendMessageAction(conversationId, body);
-    if (result.ok) {
-      setMessages((current) => [...current, result.message]);
+    // Rejects when offline or signed out; treat that like a refused send.
+    const result = await sendMessageAction(conversationId, body).catch(
+      () => null,
+    );
+    if (result?.ok) {
+      setMessages((current) => mergeMessages(current, [result.message]));
     } else {
-      setDraft(body);
+      // Give the text back, unless something new was typed in the meantime.
+      setDraft((current) => current || body);
+      setSendFailed(true);
     }
     setSending(false);
   }
 
   return (
-    <div className="mx-auto flex h-full max-w-2xl flex-col px-4 sm:px-6">
-      <header className="flex shrink-0 items-center gap-3 py-4">
-        <Link
-          href="/chat"
-          aria-label="Back to conversations"
-          className="rounded-lg p-1.5 text-muted transition-colors hover:bg-white/5 hover:text-foreground"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              d="M10 3L5 8l5 5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </Link>
-        <Avatar seed={other.avatarSeed} name={other.displayName} size={36} />
-        <div className="min-w-0">
-          <p className="truncate text-[14px] font-semibold text-foreground">
-            {other.displayName}
-          </p>
-          <p className="truncate text-xs text-faint">@{other.username}</p>
-        </div>
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto pb-4">
         {messages.length === 0 ? (
-          <p className="py-12 text-center text-[13px] text-faint">
+          <p className="py-12 text-center text-muted">
             No messages yet. Say hello.
           </p>
         ) : (
-          <ol className="flex flex-col gap-1.5">
+          <ol aria-live="polite" className="flex flex-col gap-1.5">
             {messages.map((message, index) => {
               const previous = messages[index - 1];
               const newDay =
@@ -136,7 +130,7 @@ export function Thread({
               return (
                 <li key={message.id} className="contents">
                   {newDay && (
-                    <div className="my-3 text-center text-[11px] uppercase tracking-wide text-faint">
+                    <div className="my-3 text-center text-sm text-faint">
                       {dayLabel(message.createdAt)}
                     </div>
                   )}
@@ -148,19 +142,19 @@ export function Thread({
                   >
                     <div
                       className={cn(
-                        "max-w-[78%] rounded-2xl px-3.5 py-2",
+                        "max-w-[82%] rounded-xl px-3.5 py-2",
                         message.mine
-                          ? "rounded-br-sm bg-accent text-white"
-                          : "rounded-bl-sm bg-surface-raised text-foreground",
+                          ? "bg-accent text-white"
+                          : "bg-surface-raised",
                       )}
                     >
-                      <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">
+                      <p className="whitespace-pre-wrap text-base [overflow-wrap:anywhere]">
                         {message.body}
                       </p>
                       <p
                         className={cn(
-                          "mt-0.5 text-right text-[10px]",
-                          message.mine ? "text-white/60" : "text-faint",
+                          "text-right text-[13px]",
+                          message.mine ? "text-white/80" : "text-faint",
                         )}
                       >
                         {timeOfDay(message.createdAt)}
@@ -172,23 +166,29 @@ export function Thread({
             })}
           </ol>
         )}
-        <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={send} className="flex shrink-0 gap-2 pb-5">
+      {sendFailed && (
+        <p role="alert" className="shrink-0 px-1 pb-2 text-[15px] text-danger">
+          Message not sent. Check your connection and try again.
+        </p>
+      )}
+
+      <form onSubmit={send} className="flex shrink-0 gap-2 pb-3">
         <input
+          ref={inputRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder={`Message ${other.displayName}…`}
           aria-label="Message"
           maxLength={2000}
-          className="h-11 flex-1 rounded-full border border-border bg-surface px-4 text-sm text-foreground placeholder:text-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/50"
+          className={INPUT_CLASS}
         />
         <button
           type="submit"
           disabled={!draft.trim() || sending}
           aria-label="Send message"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
+          className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-accent text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
         >
           {sending ? (
             <Spinner />

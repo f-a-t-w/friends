@@ -10,6 +10,7 @@ export const publicUserColumns = {
   username: users.username,
   displayName: users.displayName,
   avatarSeed: users.avatarSeed,
+  avatarIcon: users.avatarIcon,
   bio: users.bio,
 } as const;
 
@@ -18,6 +19,8 @@ export type PublicUser = {
   username: string;
   displayName: string;
   avatarSeed: string;
+  /** An `AvatarIcon` name, or null for initials. */
+  avatarIcon: string | null;
   bio: string | null;
 };
 

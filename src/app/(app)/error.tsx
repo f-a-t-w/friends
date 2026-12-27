@@ -15,18 +15,14 @@ export default function AppError({
   unstable_retry: () => void;
 }) {
   return (
-    <div className="grid h-full place-items-center px-6">
+    <div className="grid flex-1 place-items-center px-6">
       <div className="max-w-sm text-center">
-        <p className="text-sm font-medium text-foreground">
-          Something went wrong
-        </p>
-        <p className="mt-1 text-[13px] text-muted">
+        <p className="font-heading text-xl">Something went wrong</p>
+        <p className="mt-1 text-base text-muted">
           {error.message || "That page failed to load."}
         </p>
         {error.digest && (
-          <p className="mt-2 font-mono text-[11px] text-faint">
-            {error.digest}
-          </p>
+          <p className="mt-2 text-sm text-faint">{error.digest}</p>
         )}
         <div className="mt-4 flex justify-center">
           <Button onClick={() => unstable_retry()}>Try again</Button>

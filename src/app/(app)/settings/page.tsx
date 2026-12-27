@@ -1,11 +1,14 @@
 import { getMyLocation } from "@/lib/locations";
 import { requireSession } from "@/lib/session";
 import { getUserById } from "@/lib/users";
+import { PanelHeader } from "../panel";
 import { AccountSection } from "./account-section";
 import { LocationSection } from "./location-section";
+import { MarkerSection } from "./marker-section";
 import { ProfileSection } from "./profile-section";
+import { SignOut } from "./sign-out";
 
-export const metadata = { title: "Settings" };
+export const metadata = { title: "You" };
 
 export default async function SettingsPage({
   searchParams,
@@ -22,22 +25,20 @@ export default async function SettingsPage({
   if (!user) return null;
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-2xl flex-col gap-8 px-4 py-8 sm:px-6">
-        <header className="flex flex-col gap-1">
-          <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
-          <p className="text-[13px] text-muted">
-            {welcome
-              ? "Welcome aboard. Set your location to appear on the map."
-              : "Your profile, your location and who can see it."}
+    <>
+      <PanelHeader title="You" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {welcome && (
+          <p className="mx-5 mb-4 rounded-lg bg-accent-soft px-3.5 py-2.5">
+            Welcome aboard. Set your location to appear on the map.
           </p>
-        </header>
+        )}
 
-        <ProfileSection
+        <MarkerSection
           displayName={user.displayName}
           username={user.username}
-          bio={user.bio}
           avatarSeed={user.avatarSeed}
+          avatarIcon={user.avatarIcon}
         />
 
         <LocationSection
@@ -52,10 +53,18 @@ export default async function SettingsPage({
               : null
           }
           initialSharing={location?.sharing ?? true}
+          defaultOpen={Boolean(welcome)}
+        />
+
+        <ProfileSection
+          displayName={user.displayName}
+          username={user.username}
+          bio={user.bio}
         />
 
         <AccountSection email={user.email} />
       </div>
-    </div>
+      <SignOut />
+    </>
   );
 }

@@ -1,18 +1,21 @@
 "use client";
 
+import { ChevronLeft, MessageCircle, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useState, useTransition } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import {
   Button,
-  Card,
   cn,
   EmptyState,
+  INPUT_CLASS,
   Spinner,
 } from "@/components/ui/controls";
 import { relativeTime } from "@/lib/format";
 import type { PublicUser } from "@/lib/users";
+import { useMapShell } from "../map-shell";
+import { PANEL_ICON_BUTTON, PanelHeader } from "../panel";
 import {
   cancelRequestAction,
   createInviteAction,
@@ -32,471 +35,649 @@ type InviteRow = {
   createdAt: number;
 };
 
-const TABS = ["friends", "requests", "find", "invites"] as const;
-type Tab = (typeof TABS)[number];
-
-export function FriendsView({
-  friends,
-  incoming,
-  outgoing,
-  invites,
-}: {
+type Props = {
   friends: PublicUser[];
   incoming: PendingRow[];
   outgoing: PendingRow[];
   invites: InviteRow[];
-}) {
-  const [tab, setTab] = useState<Tab>(
-    incoming.length > 0 ? "requests" : "friends",
-  );
+};
 
-  const labels: Record<Tab, string> = {
-    friends: `Friends${friends.length ? ` · ${friends.length}` : ""}`,
-    requests: `Requests${incoming.length ? ` · ${incoming.length}` : ""}`,
-    find: "Find people",
-    invites: "Invite",
-  };
+export function FriendsView({ friends, incoming, outgoing, invites }: Props) {
+  const [inviting, setInviting] = useState(false);
+  const [query, setQuery] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
 
+  if (inviting) {
+    return <InviteView invites={invites} onBack={() => setInviting(false)} />;
+  }
+
+  const searching = query.trim().length > 0;
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-2xl flex-col gap-5 px-4 py-8 sm:px-6">
-        <header>
-          <h1 className="text-xl font-semibold tracking-tight">Connections</h1>
-          <p className="mt-1 text-[13px] text-muted">
-            Only accepted friends can see your approximate location.
-          </p>
-        </header>
-
-        <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface/60 p-1">
-          {TABS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              aria-current={tab === t ? "page" : undefined}
-              className={cn(
-                "shrink-0 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
-                tab === t
-                  ? "bg-white/10 text-foreground"
-                  : "text-muted hover:text-foreground",
-              )}
-            >
-              {labels[t]}
-            </button>
-          ))}
-        </div>
-
-        {tab === "friends" && <FriendList friends={friends} />}
-        {tab === "requests" && (
-          <RequestLists incoming={incoming} outgoing={outgoing} />
-        )}
-        {tab === "find" && <FindPeople />}
-        {tab === "invites" && <InvitePanel invites={invites} />}
+    <>
+      <PanelHeader title="Friends" />
+      <div className="relative shrink-0 px-4 pb-3">
+        <Search
+          size={18}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-7 top-3.5 text-faint"
+        />
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setNotice(null);
+          }}
+          placeholder="Find or add friends"
+          aria-label="Find or add friends"
+          className={cn(INPUT_CLASS, "pl-10")}
+        />
       </div>
-    </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">
+        {notice && (
+          <output className="mx-1.5 block mb-2 rounded-lg bg-accent-soft px-3 py-2">
+            {notice}
+          </output>
+        )}
+        {searching ? (
+          <SearchResults query={query} friends={friends} onNotice={setNotice} />
+        ) : (
+          <>
+            <IncomingRequests rows={incoming} onNotice={setNotice} />
+            <FriendList friends={friends} onNotice={setNotice} />
+            <OutgoingRequests rows={outgoing} onNotice={setNotice} />
+          </>
+        )}
+      </div>
+
+      <div className="shrink-0 border-t border-border p-3">
+        <Button
+          variant="secondary"
+          className="w-full"
+          onClick={() => setInviting(true)}
+        >
+          Invite someone
+        </Button>
+      </div>
+    </>
   );
 }
 
-function FriendList({ friends }: { friends: PublicUser[] }) {
+/** Runs a server action, refreshes the page data, and reports failures. */
+function useFriendAction(onNotice: (message: string | null) => void) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
+
+  function run(action: () => Promise<string | undefined>) {
+    onNotice(null);
+    startTransition(async () => {
+      try {
+        const message = await action();
+        if (message) onNotice(message);
+        router.refresh();
+      } catch {
+        // An uncaught rejection here would replace the whole app.
+        onNotice("That didn't work. Check your connection and try again.");
+      }
+    });
+  }
+  return { busy, run };
+}
+
+function FriendList({
+  friends,
+  onNotice,
+}: {
+  friends: PublicUser[];
+  onNotice: (message: string | null) => void;
+}) {
+  const { busy, run } = useFriendAction(onNotice);
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
   if (friends.length === 0) {
     return (
-      <Card>
-        <EmptyState
-          title="No friends yet"
-          description="Find people by username or email, or send an invite link to someone who isn't here yet."
-        />
-      </Card>
+      <EmptyState
+        title="No friends yet"
+        description="Search by username or email, or send an invite link to someone who isn't here yet."
+      />
     );
   }
 
   return (
-    <Card className="divide-y divide-border">
-      {friends.map((friend) => (
-        <Row key={friend.id} user={friend}>
-          <Link
-            href={`/chat/${friend.username}`}
-            className="flex h-8 items-center rounded-lg border border-border-strong bg-surface-raised px-3 text-[13px] font-medium text-foreground transition-colors hover:border-accent/60"
-          >
-            Message
-          </Link>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() =>
-              startTransition(async () => {
-                await removeFriendAction(friend.id);
-                router.refresh();
-              })
-            }
-          >
-            Remove
-          </Button>
-        </Row>
-      ))}
-    </Card>
+    <section>
+      <ListHeading
+        title={`${friends.length} ${friends.length === 1 ? "friend" : "friends"}`}
+      >
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={editing}
+          onClick={() => {
+            setEditing((value) => !value);
+            setConfirming(null);
+          }}
+        >
+          {editing ? "Done" : "Edit"}
+        </Button>
+      </ListHeading>
+      <ul>
+        {friends.map((friend) => (
+          <li key={friend.id}>
+            <FriendRow
+              friend={friend}
+              action={
+                editing && (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirming !== friend.id) {
+                        setConfirming(friend.id);
+                        return;
+                      }
+                      run(async () => {
+                        await removeFriendAction(friend.id);
+                        return `${friend.displayName} was removed.`;
+                      });
+                    }}
+                  >
+                    {confirming === friend.id ? "Remove for good" : "Remove"}
+                  </Button>
+                )
+              }
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
-function RequestLists({
-  incoming,
-  outgoing,
+/** Goes to the friend on the map, or to the chat if they aren't on it. */
+function FriendRow({
+  friend,
+  action,
 }: {
-  incoming: PendingRow[];
-  outgoing: PendingRow[];
+  friend: PublicUser;
+  action?: ReactNode;
 }) {
-  const router = useRouter();
-  const [busy, startTransition] = useTransition();
-
-  if (incoming.length === 0 && outgoing.length === 0) {
-    return (
-      <Card>
-        <EmptyState
-          title="Nothing pending"
-          description="Friend requests you send or receive will appear here."
-        />
-      </Card>
-    );
-  }
+  const { markers, showFriend } = useMapShell();
+  const marker = markers.find((item) => item.id === friend.id);
+  const chat = `/chat/${friend.username}`;
+  const className =
+    "flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-1.5 text-left transition-colors hover:bg-hover";
+  const content = (
+    <Person
+      user={friend}
+      detail={
+        marker ? (marker.label ?? "Somewhere on Earth") : "Not on the map"
+      }
+    />
+  );
 
   return (
-    <div className="flex flex-col gap-5">
-      {incoming.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h2 className="px-1 text-[13px] font-medium text-muted">
-            Wants to connect
-          </h2>
-          <Card className="divide-y divide-border">
-            {incoming.map((row) => (
-              <Row
-                key={row.friendshipId}
-                user={row}
-                meta={relativeTime(row.createdAt)}
-              >
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    startTransition(async () => {
-                      await respondAction(row.friendshipId, "accepted");
-                      router.refresh();
-                    })
-                  }
-                >
-                  Accept
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    startTransition(async () => {
-                      await respondAction(row.friendshipId, "declined");
-                      router.refresh();
-                    })
-                  }
-                >
-                  Decline
-                </Button>
-              </Row>
-            ))}
-          </Card>
-        </div>
+    <div className="flex items-center gap-1">
+      {marker ? (
+        <button
+          type="button"
+          onClick={() => showFriend(friend.id)}
+          className={className}
+        >
+          {content}
+        </button>
+      ) : (
+        <Link href={chat} className={className}>
+          {content}
+        </Link>
       )}
-
-      {outgoing.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h2 className="px-1 text-[13px] font-medium text-muted">
-            Sent by you
-          </h2>
-          <Card className="divide-y divide-border">
-            {outgoing.map((row) => (
-              <Row
-                key={row.friendshipId}
-                user={row}
-                meta={relativeTime(row.createdAt)}
-              >
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    startTransition(async () => {
-                      await cancelRequestAction(row.friendshipId);
-                      router.refresh();
-                    })
-                  }
-                >
-                  Cancel
-                </Button>
-              </Row>
-            ))}
-          </Card>
-        </div>
+      {action || (
+        <Link
+          href={chat}
+          aria-label={`Message ${friend.displayName}`}
+          className={PANEL_ICON_BUTTON}
+        >
+          <MessageCircle size={20} aria-hidden="true" />
+        </Link>
       )}
     </div>
   );
 }
 
-function FindPeople() {
-  const router = useRouter();
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
-  const [searching, startSearch] = useTransition();
-  const [busy, startAction] = useTransition();
-  const [notice, setNotice] = useState<string | null>(null);
+function IncomingRequests({
+  rows,
+  onNotice,
+}: {
+  rows: PendingRow[];
+  onNotice: (message: string | null) => void;
+}) {
+  const { busy, run } = useFriendAction(onNotice);
+  if (rows.length === 0) return null;
 
-  useEffect(() => {
-    if (query.trim().length < 2) {
-      setResults([]);
-      return;
-    }
-    const timer = setTimeout(() => {
-      startSearch(async () => setResults(await searchUsersAction(query)));
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [query]);
+  function respond(row: PendingRow, response: "accepted" | "declined") {
+    run(async () => {
+      const { ok } = await respondAction(row.friendshipId, response);
+      if (!ok) return "That request is no longer open.";
+      return response === "accepted"
+        ? `You and ${row.displayName} are now connected.`
+        : undefined;
+    });
+  }
 
   return (
-    <div className="flex flex-col gap-3">
-      <input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Username, name, or full email address"
-        aria-label="Search for people"
-        className="h-10 rounded-lg border border-border bg-surface px-3 text-sm text-foreground placeholder:text-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/50"
-      />
-      <p className="px-1 text-xs text-faint">
-        Names and usernames match as you type. Email has to be exact — that
-        keeps the search from being used to harvest addresses.
-      </p>
+    <section className="mb-2">
+      <ListHeading title="Wants to connect" />
+      <ul className="flex flex-col gap-1">
+        {rows.map((row) => (
+          <li
+            key={row.friendshipId}
+            className="rounded-lg bg-accent-soft px-2.5 py-2"
+          >
+            <div className="flex items-center gap-3">
+              <Person
+                user={row}
+                detail={`@${row.username}, ${relativeTime(row.createdAt)}`}
+              />
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => respond(row, "accepted")}
+              >
+                Accept
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={busy}
+                onClick={() => respond(row, "declined")}
+              >
+                Decline
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
-      {notice && <p className="px-1 text-[13px] text-muted">{notice}</p>}
-      {searching && <p className="px-1 text-xs text-faint">Searching…</p>}
+function OutgoingRequests({
+  rows,
+  onNotice,
+}: {
+  rows: PendingRow[];
+  onNotice: (message: string | null) => void;
+}) {
+  const { busy, run } = useFriendAction(onNotice);
+  if (rows.length === 0) return null;
 
-      {results.length > 0 && (
-        <Card className="divide-y divide-border">
-          {results.map((user) => (
-            <Row key={user.id} user={user}>
-              {user.connection === "self" ? (
-                <span className="text-xs text-faint">That's you</span>
-              ) : user.connection === "friends" ? (
-                <span className="text-xs text-success">Connected</span>
-              ) : user.connection === "outgoing" ? (
-                <span className="text-xs text-faint">Request sent</span>
-              ) : user.connection === "incoming" ? (
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    startAction(async () => {
-                      await sendRequestAction(user.id);
-                      setNotice(
-                        `You and ${user.displayName} are now connected.`,
-                      );
-                      setResults(await searchUsersAction(query));
-                      router.refresh();
-                    })
-                  }
-                >
-                  Accept
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    startAction(async () => {
-                      const result = await sendRequestAction(user.id);
-                      setNotice(
-                        result.ok
-                          ? result.state === "accepted"
-                            ? `You and ${user.displayName} are now connected.`
-                            : `Request sent to ${user.displayName}.`
-                          : (result.message ??
-                              "That request couldn't be sent."),
-                      );
-                      setResults(await searchUsersAction(query));
-                      router.refresh();
-                    })
-                  }
-                >
-                  Add
-                </Button>
-              )}
-            </Row>
-          ))}
-        </Card>
+  return (
+    <section className="mt-4">
+      <ListHeading title="Sent by you" />
+      <ul>
+        {rows.map((row) => (
+          <li
+            key={row.friendshipId}
+            className="flex items-center gap-3 px-2.5 py-1.5"
+          >
+            <Person
+              user={row}
+              detail={`@${row.username}, ${relativeTime(row.createdAt)}`}
+            />
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await cancelRequestAction(row.friendshipId);
+                  return undefined;
+                })
+              }
+            >
+              Cancel
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type Found =
+  | { query: string; status: "done"; people: SearchResult[] }
+  | { query: string; status: "failed" };
+
+function SearchResults({
+  query,
+  friends,
+  onNotice,
+}: {
+  query: string;
+  friends: PublicUser[];
+  onNotice: (message: string | null) => void;
+}) {
+  const { markers } = useMapShell();
+  const { busy, run } = useFriendAction(onNotice);
+  // Kept with the query it answers, so old results never pass for new ones.
+  const [found, setFound] = useState<Found | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const text = query.trim();
+  const longEnough = text.length >= 2;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` retries
+  useEffect(() => {
+    if (!longEnough) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const people = await searchUsersAction(text);
+        if (!cancelled) setFound({ query: text, status: "done", people });
+      } catch {
+        if (!cancelled) setFound({ query: text, status: "failed" });
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [attempt, longEnough, text]);
+
+  const needle = text.toLowerCase();
+  const places = new Map(markers.map((marker) => [marker.id, marker.label]));
+  const known = friends.filter((friend) =>
+    [friend.displayName, friend.username, places.get(friend.id) ?? ""].some(
+      (value) => value.toLowerCase().includes(needle),
+    ),
+  );
+  const current = found?.query === text ? found : null;
+  const others =
+    current?.status === "done"
+      ? current.people.filter((person) => person.connection !== "friends")
+      : [];
+  // Someone found by exact email matches on nothing shown in the list.
+  const byEmail =
+    current?.status === "done"
+      ? friends.filter(
+          (friend) =>
+            !known.includes(friend) &&
+            current.people.some((person) => person.id === friend.id),
+        )
+      : [];
+  const mine = [...known, ...byEmail];
+
+  return (
+    <>
+      {mine.length > 0 && (
+        <section>
+          <ListHeading title="Your friends" />
+          <ul>
+            {mine.map((friend) => (
+              <li key={friend.id}>
+                <FriendRow friend={friend} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      {query.trim().length >= 2 && !searching && results.length === 0 && (
-        <Card>
+      {others.length > 0 && (
+        <section className={mine.length > 0 ? "mt-4" : undefined}>
+          <ListHeading title="Other people" />
+          <ul>
+            {others.map((person) => (
+              <li
+                key={person.id}
+                className="flex items-center gap-3 px-2.5 py-1.5"
+              >
+                <Person user={person} detail={`@${person.username}`} />
+                {person.connection === "self" ? (
+                  <span className="text-[15px] text-muted">That's you</span>
+                ) : person.connection === "outgoing" ? (
+                  <span className="text-[15px] text-muted">Request sent</span>
+                ) : (
+                  <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        const result = await sendRequestAction(person.id);
+                        setAttempt((n) => n + 1);
+                        if (!result.ok) return result.message;
+                        return result.state === "accepted"
+                          ? `You and ${person.displayName} are now connected.`
+                          : `Request sent to ${person.displayName}.`;
+                      })
+                    }
+                  >
+                    {person.connection === "incoming" ? "Accept" : "Add"}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {longEnough && !current && (
+        <output className="flex items-center justify-center gap-2.5 py-6 text-muted">
+          <Spinner />
+          Searching…
+        </output>
+      )}
+      {current?.status === "failed" && (
+        <EmptyState
+          title="Search didn't work"
+          description="Check your connection and try again."
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setFound(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {mine.length === 0 &&
+        others.length === 0 &&
+        (!longEnough || current?.status === "done") && (
           <EmptyState
             title="Nobody found"
-            description="They might not have an account yet — send them an invite link from the Invite tab."
+            description={
+              longEnough
+                ? "Try their username or exact email. If they aren't here yet, send them an invite link."
+                : "Type at least two letters to look beyond your friends."
+            }
           />
-        </Card>
-      )}
-    </div>
+        )}
+    </>
   );
 }
 
-function InvitePanel({ invites }: { invites: InviteRow[] }) {
-  const router = useRouter();
+function InviteView({
+  invites,
+  onBack,
+}: {
+  invites: InviteRow[];
+  onBack: () => void;
+}) {
   const [email, setEmail] = useState("");
   const [created, setCreated] = useState<{
     url: string;
     email?: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, startAction] = useTransition();
+  const { busy, run } = useFriendAction(setError);
   const [copied, setCopied] = useState(false);
 
-  function create() {
-    setError(null);
-    startAction(async () => {
+  function create(event: React.FormEvent) {
+    event.preventDefault();
+    run(async () => {
       const result = await createInviteAction(email);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
+      if (!result.ok) return result.error;
       setCreated({ url: result.url, email: result.email });
+      setCopied(false);
       setEmail("");
-      router.refresh();
+      return undefined;
     });
   }
 
   async function copy(url: string) {
-    await navigator.clipboard.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setError("Couldn't copy the link. Select it and copy it yourself.");
+    }
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card className="p-5">
-        <h2 className="text-[15px] font-semibold">Invite someone</h2>
-        <p className="mt-1 text-[13px] text-muted">
+    <>
+      <PanelHeader
+        title="Invite someone"
+        leading={
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to friends"
+            className={cn(PANEL_ICON_BUTTON, "-ml-3")}
+          >
+            <ChevronLeft size={22} aria-hidden="true" />
+          </button>
+        }
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
+        <p className="text-muted">
           Creates a link that connects you automatically when they sign up.
-          Share it anywhere — message, email, whatever you already use.
+          Share it anywhere: message, email, whatever you already use.
         </p>
 
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <form onSubmit={create} className="mt-4 flex flex-col gap-2">
           <input
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(event) => setEmail(event.target.value)}
             placeholder="Their email (optional)"
             type="email"
             aria-label="Email address to invite"
-            className="h-10 flex-1 rounded-lg border border-border bg-surface px-3 text-sm text-foreground placeholder:text-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/50"
+            className={INPUT_CLASS}
           />
-          <Button onClick={create} disabled={busy}>
+          <Button type="submit" disabled={busy}>
             {busy && <Spinner />}
             Create invite link
           </Button>
-        </div>
+        </form>
 
         {error && (
-          <p role="alert" className="mt-2 text-[13px] text-danger">
+          <p role="alert" className="mt-3 text-danger">
             {error}
           </p>
         )}
 
         {created && (
-          <div className="mt-4 rounded-lg border border-accent/40 bg-accent-soft p-3">
-            <p className="text-[13px] font-medium text-foreground">
+          <div className="mt-4 rounded-lg bg-accent-soft p-3.5">
+            <p className="font-semibold">
               Invite ready
               {created.email ? ` for ${created.email}` : ""}
             </p>
-            <div className="mt-2 flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded bg-background/60 px-2 py-1.5 font-mono text-xs text-muted">
-                {created.url}
-              </code>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => copy(created.url)}
-              >
-                {copied ? "Copied" : "Copy"}
-              </Button>
-            </div>
+            <p className="mt-1 text-[15px] [overflow-wrap:anywhere]">
+              {created.url}
+            </p>
+            <Button
+              size="sm"
+              className="mt-3 w-full"
+              onClick={() => copy(created.url)}
+            >
+              {copied ? "Copied" : "Copy link"}
+            </Button>
             {created.email && (
-              <p className="mt-2 text-xs text-faint">
-                No mail is actually sent in this build — the message was printed
+              <p className="mt-2 text-sm text-muted">
+                No mail is actually sent in this build. The message was printed
                 to the server console, so send the link yourself for now.
               </p>
             )}
           </div>
         )}
-      </Card>
 
-      {invites.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h2 className="px-1 text-[13px] font-medium text-muted">
-            Unused invites
-          </h2>
-          <Card className="divide-y divide-border">
-            {invites.map((invite) => (
-              <div
-                key={invite.id}
-                className="flex items-center gap-3 px-4 py-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-[13px] text-foreground">
-                    /invite/{invite.code}
-                  </p>
-                  <p className="text-xs text-faint">
-                    {invite.email ? `${invite.email} · ` : ""}
-                    created {relativeTime(invite.createdAt)}
-                  </p>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    startAction(async () => {
-                      await revokeInviteAction(invite.id);
-                      router.refresh();
-                    })
-                  }
-                >
-                  Revoke
-                </Button>
-              </div>
-            ))}
-          </Card>
-        </div>
-      )}
+        {invites.length > 0 && (
+          <section className="mt-7">
+            <h2 className="text-lg">Unused invites</h2>
+            <ul className="mt-1 divide-y divide-border">
+              {invites.map((invite) => (
+                <li key={invite.id} className="flex items-center gap-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate">/invite/{invite.code}</p>
+                    <p
+                      suppressHydrationWarning
+                      className="truncate text-sm text-muted"
+                    >
+                      {invite.email ? `${invite.email}, ` : ""}
+                      created {relativeTime(invite.createdAt)}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await revokeInviteAction(invite.id);
+                        return undefined;
+                      })
+                    }
+                  >
+                    Revoke
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ListHeading({
+  title,
+  children,
+}: {
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-10 items-center justify-between pl-2.5">
+      <h2 className="text-lg">{title}</h2>
+      {children}
     </div>
   );
 }
 
-function Row({
-  user,
-  meta,
-  children,
-}: {
-  user: PublicUser;
-  meta?: string;
-  children: React.ReactNode;
-}) {
+function Person({ user, detail }: { user: PublicUser; detail: string }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <Avatar seed={user.avatarSeed} name={user.displayName} size={38} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium text-foreground">
-          {user.displayName}
-        </p>
-        <p className="truncate text-xs text-faint">
-          @{user.username}
-          {meta ? ` · ${meta}` : ""}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">{children}</div>
-    </div>
+    <>
+      <Avatar
+        seed={user.avatarSeed}
+        name={user.displayName}
+        icon={user.avatarIcon}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{user.displayName}</span>
+        <span
+          // "59m ago" can become "1h ago" between the server and here.
+          suppressHydrationWarning
+          className="block truncate text-[15px] text-muted"
+        >
+          {detail}
+        </span>
+      </span>
+    </>
   );
 }

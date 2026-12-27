@@ -1,33 +1,58 @@
-import type { ReactNode } from "react";
-import { Card } from "./controls";
+"use client";
 
+import { ChevronDown } from "lucide-react";
+import { type ReactNode, useEffect, useRef } from "react";
+
+/** A titled part of a panel that opens and closes. `#id` in the URL opens it. */
 export function Section({
+  id,
   title,
   description,
+  defaultOpen = false,
   children,
-  id,
-  footer,
 }: {
+  id: string;
   title: string;
   description?: ReactNode;
+  defaultOpen?: boolean;
   children: ReactNode;
-  id?: string;
-  footer?: ReactNode;
 }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    function openFromHash() {
+      if (window.location.hash !== `#${id}` || !ref.current) return;
+      ref.current.open = true;
+      ref.current.scrollIntoView({ block: "start" });
+    }
+    openFromHash();
+    window.addEventListener("hashchange", openFromHash);
+    return () => window.removeEventListener("hashchange", openFromHash);
+  }, [id]);
+
   return (
-    <section id={id} className="scroll-mt-6">
-      <Card>
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
+    <details
+      ref={ref}
+      id={id}
+      open={defaultOpen}
+      className="group border-t border-border"
+    >
+      <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 px-5 py-2 transition-colors hover:bg-hover [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">
+          <h2 className="font-sans! text-base font-semibold">{title}</h2>
           {description && (
-            <p className="mt-0.5 text-[13px] text-muted">{description}</p>
+            <span className="block truncate text-[15px] text-muted">
+              {description}
+            </span>
           )}
-        </div>
-        <div className="px-5 py-5">{children}</div>
-        {footer && (
-          <div className="border-t border-border px-5 py-3">{footer}</div>
-        )}
-      </Card>
-    </section>
+        </span>
+        <ChevronDown
+          size={20}
+          aria-hidden="true"
+          className="shrink-0 text-muted transition-transform group-open:rotate-180"
+        />
+      </summary>
+      <div className="px-5 pb-6 pt-2">{children}</div>
+    </details>
   );
 }

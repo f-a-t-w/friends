@@ -1,10 +1,11 @@
+import { NextResponse } from "next/server";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { verifyPassword } from "@/lib/password";
 import { getUserByEmail } from "@/lib/users";
 import { signInSchema } from "@/lib/validation";
 
-export const PUBLIC_PATHS = ["/login", "/signup", "/invite"];
+export const PUBLIC_PATHS = ["/login", "/signup", "/invite", "/welcome"];
 
 function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some(
@@ -75,7 +76,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     // query re-checks auth() independently.
     authorized({ auth: session, request }) {
       if (isPublicPath(request.nextUrl.pathname)) return true;
-      return !!session?.user;
+      if (session?.user) return true;
+      // Signed out, the front page introduces the app instead of asking for a
+      // password. Everything else still goes to /login.
+      return request.nextUrl.pathname === "/"
+        ? NextResponse.rewrite(new URL("/welcome", request.nextUrl))
+        : false;
     },
   },
 });

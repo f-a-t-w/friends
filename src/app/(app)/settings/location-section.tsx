@@ -1,19 +1,18 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { MapCanvas } from "@/components/map/map-canvas";
-import { Button, cn, Spinner } from "@/components/ui/controls";
+import { useEffect, useId, useState, useTransition } from "react";
+import { Button, cn, INPUT_CLASS, Spinner } from "@/components/ui/controls";
 import { Section } from "@/components/ui/section";
+import { Switch } from "@/components/ui/switch";
 import { relativeTime } from "@/lib/format";
 import type { City } from "@/lib/geo/cities";
+import { useMapShell } from "../map-shell";
 import {
   clearLocationAction,
   searchCitiesAction,
   setLocationAction,
   setSharingAction,
 } from "./actions";
-import { Toggle } from "@/components/ui/toggle";
-import { Switch } from "@/components/ui/switch";
 
 type StoredLocation = {
   lat: number;
@@ -25,9 +24,11 @@ type StoredLocation = {
 export function LocationSection({
   initialLocation,
   initialSharing,
+  defaultOpen,
 }: {
   initialLocation: StoredLocation | null;
   initialSharing: boolean;
+  defaultOpen?: boolean;
 }) {
   const [location, setLocation] = useState(initialLocation);
   const [sharing, setSharing] = useState(initialSharing);
@@ -71,31 +72,38 @@ export function LocationSection({
   return (
     <Section
       id="location"
-      title="Location"
-      description="Friends see roughly where you are — never exactly."
+      title="Location and sharing"
+      description={
+        !sharing
+          ? "Paused"
+          : location
+            ? (location.label ?? "Somewhere on Earth")
+            : "No location set"
+      }
+      defaultOpen={defaultOpen}
     >
       <div className="flex flex-col gap-6">
         <SharingToggle sharing={sharing} onChange={toggleSharing} />
 
-        <div className="rounded-lg border border-border bg-background/40 p-4">
-          <p className="text-[13px] font-medium text-foreground">
+        <div>
+          <p className="font-semibold">
             {location
               ? (location.label ?? "Somewhere on Earth")
               : "No location set"}
           </p>
           {location ? (
             <>
-              <p className="mt-1 font-mono text-xs text-faint">
+              <p className="mt-0.5 text-[15px] tabular-nums text-muted">
                 {location.lat.toFixed(3)}°, {location.lon.toFixed(3)}°
               </p>
-              <p className="mt-2 text-xs text-muted">
+              <p className="mt-2 text-[15px] text-muted">
                 This is the centre of a ~25km area, not your real position —
                 it's the only thing stored, and the only thing friends can see.
                 Updated {relativeTime(location.updatedAt)}.
               </p>
             </>
           ) : (
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1 text-[15px] text-muted">
               Set one below and you'll appear on your friends' maps.
             </p>
           )}
@@ -103,14 +111,14 @@ export function LocationSection({
 
         <UseMyLocation onResolved={save} pending={saving} onError={setError} />
         <CitySearch onPick={save} pending={saving} />
-        <PickOnMap location={location} onPick={save} pending={saving} />
+        <PickOnMap onPick={save} pending={saving} />
 
         {error && (
-          <p role="alert" className="text-[13px] text-danger">
+          <p role="alert" className="text-[15px] text-danger">
             {error}
           </p>
         )}
-        {status && <p className="text-[13px] text-success">{status}</p>}
+        {status && <p className="text-[15px] text-success">{status}</p>}
 
         {location && (
           <div>
@@ -145,17 +153,15 @@ function SharingToggle({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-4 rounded-lg border px-4 py-3 transition-colors",
-        sharing
-          ? "border-accent/40 bg-accent-soft"
-          : "border-border bg-background/40",
+        "flex items-center justify-between gap-4 rounded-lg px-4 py-3 transition-colors",
+        sharing ? "bg-accent-soft" : "bg-surface-raised",
       )}
     >
       <div>
-        <p className="text-[13px] font-medium text-foreground">
+        <p className="font-semibold">
           {sharing ? "Sharing with friends" : "Sharing paused"}
         </p>
-        <p className="mt-0.5 text-xs text-muted">
+        <p className="mt-0.5 text-[15px] text-muted">
           {sharing
             ? "Your approximate area is visible to accepted friends."
             : "You're hidden from every map, including friends who already added you."}
@@ -164,6 +170,7 @@ function SharingToggle({
       <Switch
         checked={sharing}
         onCheckedChange={onChange}
+        aria-label="Share my approximate area with friends"
       />
     </div>
   );
@@ -205,7 +212,6 @@ function UseMyLocation({
 
   return (
     <Method
-      step="1"
       title="Use my current location"
       hint="Your device's position is fuzzed on the server and immediately discarded."
     >
@@ -244,7 +250,6 @@ function CitySearch({
 
   return (
     <Method
-      step="2"
       title="Search for a city"
       hint="Matched against an offline list — no geocoding service is contacted."
     >
@@ -255,9 +260,9 @@ function CitySearch({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Lisbon, Osaka, Nairobi…"
           aria-label="Search for a city"
-          className="h-10 rounded-lg border border-border bg-surface px-3 text-sm text-foreground placeholder:text-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/50"
+          className={INPUT_CLASS}
         />
-        {searching && <p className="text-xs text-faint">Searching…</p>}
+        {searching && <p className="text-sm text-faint">Searching…</p>}
         {results.length > 0 && (
           <ul className="overflow-hidden rounded-lg border border-border">
             {results.map((city) => (
@@ -270,12 +275,12 @@ function CitySearch({
                     setQuery("");
                     setResults([]);
                   }}
-                  className="flex w-full items-baseline gap-2 px-3 py-2 text-left transition-colors hover:bg-white/5 disabled:opacity-50"
+                  className="flex w-full items-baseline gap-2 px-3 py-2 text-left transition-colors hover:bg-hover disabled:opacity-50"
                 >
-                  <span className="text-[13px] text-foreground">
+                  <span className="text-[15px] text-foreground">
                     {city.name}
                   </span>
-                  <span className="text-xs text-faint">
+                  <span className="text-sm text-faint">
                     {city.region ? `${city.region}, ` : ""}
                     {city.country}
                   </span>
@@ -290,75 +295,44 @@ function CitySearch({
 }
 
 function PickOnMap({
-  location,
   onPick,
   pending,
 }: {
-  location: StoredLocation | null;
   onPick: (lat: number, lon: number) => void;
   pending: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const pickedRef = useRef(false);
+  const { pickLocation } = useMapShell();
 
   return (
     <Method
-      step="3"
-      title="Drop a pin on the map"
-      hint="Click anywhere on the map. The point you click is fuzzed the same way."
+      title="Pick a point on the map"
+      hint="The point you press is fuzzed the same way."
     >
-      <div className="flex flex-col gap-3">
-        <Button variant="secondary" onClick={() => setOpen((v) => !v)}>
-          {open ? "Hide the map" : "Open the map"}
-        </Button>
-
-        {open && (
-          <div className="relative h-72 overflow-hidden rounded-lg border border-border bg-background">
-            <MapCanvas
-              markers={[]}
-              pickMode
-              pin={location ? { lat: location.lat, lon: location.lon } : null}
-              onPickAction={({ lat, lon }) => {
-                if (pending || pickedRef.current) return;
-                pickedRef.current = true;
-                onPick(lat, lon);
-                setTimeout(() => {
-                  pickedRef.current = false;
-                }, 600);
-              }}
-              className="absolute inset-0"
-            />
-            <p className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-surface/90 px-3 py-1 text-xs text-muted backdrop-blur">
-              Click to place yourself
-            </p>
-          </div>
-        )}
-      </div>
+      <Button
+        variant="secondary"
+        disabled={pending}
+        onClick={() => pickLocation(({ lat, lon }) => onPick(lat, lon))}
+      >
+        Choose on the map
+      </Button>
     </Method>
   );
 }
 
 function Method({
-  step,
   title,
   hint,
   children,
 }: {
-  step: string;
   title: string;
   hint: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex gap-3">
-      <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-border text-xs font-medium text-faint">
-        {step}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-foreground">{title}</p>
-        <p className="mb-2.5 mt-0.5 text-xs text-faint">{hint}</p>
-        {children}
-      </div>
+    <div>
+      <p className="font-semibold">{title}</p>
+      <p className="mb-2.5 mt-0.5 text-[15px] text-muted">{hint}</p>
+      {children}
     </div>
   );
 }

@@ -16,7 +16,8 @@
       "!public/map",
       "!public/geo",
       "!drizzle",
-      "!src/lib/geo/cities.json"
+      "!src/lib/geo/cities.json",
+      "!src/components/map/world-overview.ts"
     ]
   },
   "formatter": {

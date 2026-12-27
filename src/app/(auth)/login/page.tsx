@@ -21,19 +21,19 @@ export default async function LoginPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-center gap-3 text-center">
-        <Wordmark size={26} />
-        <p className="text-sm text-muted">See where everyone is. Roughly.</p>
+        <Wordmark />
+        <p className="text-base text-muted">See where everyone is. Roughly.</p>
       </div>
 
       <Card className="p-6">
         <LoginForm callbackUrl={callbackUrl} />
       </Card>
 
-      <p className="text-center text-[13px] text-faint">
+      <p className="text-center text-base text-muted">
         No account?{" "}
         <Link
           href="/signup"
-          className="font-medium text-accent hover:text-accent-hover"
+          className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
         >
           Create one
         </Link>

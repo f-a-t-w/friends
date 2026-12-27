@@ -1,62 +1,66 @@
-import { avatarColors, initials } from "@/lib/avatar";
+import {
+  ICON_SCALE,
+  iconArt,
+  initials,
+  LEAF,
+  leafColor,
+  MARKER_INK,
+  MARKER_PAPER,
+} from "@/lib/avatar";
 
 type Props = {
   seed: string;
   name: string;
+  /** The person's chosen icon. Their initials are shown without one. */
+  icon?: string | null;
+  /** Height in pixels. The leaf is a little narrower than it is tall. */
   size?: number;
   className?: string;
-  ring?: boolean;
 };
 
 /**
  * Inline SVG so avatars cost zero network requests and render identically on
- * the server and client.
+ * the server and client. Decorative: the person's name is always beside it.
  */
-export function Avatar({ seed, name, size = 40, className, ring }: Props) {
-  const colors = avatarColors(seed);
-  const gradientId = `av-${seed.replace(/[^a-zA-Z0-9]/g, "")}`;
-  const text = initials(name);
+export function Avatar({ seed, name, icon, size = 44, className }: Props) {
+  const art = iconArt(icon);
 
   return (
     <svg
-      width={size}
+      width={(size * LEAF.width) / LEAF.height}
       height={size}
-      viewBox="0 0 100 100"
-      className={className}
-      role="img"
-      aria-label={name}
+      viewBox={`0 0 ${LEAF.width} ${LEAF.height}`}
+      className={className ? `shrink-0 ${className}` : "shrink-0"}
+      aria-hidden="true"
+      fill="none"
+      stroke={MARKER_INK}
+      strokeWidth={LEAF.strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
-      <title>{name}</title>
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={colors.from} />
-          <stop offset="100%" stopColor={colors.to} />
-        </linearGradient>
-      </defs>
-      <circle cx="50" cy="50" r="50" fill={`url(#${gradientId})`} />
-      {ring && (
-        <circle
-          cx="50"
-          cy="50"
-          r="47"
-          fill="none"
-          stroke="rgba(255,255,255,0.35)"
-          strokeWidth="3"
-        />
+      <path d={LEAF.body} fill={leafColor(seed)} />
+      <path d={LEAF.stem} />
+      {art ? (
+        <g
+          transform={`translate(${LEAF.centerX} ${LEAF.centerY}) scale(${ICON_SCALE}) translate(-12 -12)`}
+          strokeWidth={1.7}
+        >
+          <path d={art.filled} fill={MARKER_PAPER} />
+          {art.lines && <path d={art.lines} />}
+        </g>
+      ) : (
+        <text
+          x={LEAF.centerX}
+          y={LEAF.centerY + 6}
+          textAnchor="middle"
+          fill={MARKER_INK}
+          stroke="none"
+          fontSize="16.5"
+          fontFamily="var(--font-young-serif), Georgia, serif"
+        >
+          {initials(name)}
+        </text>
       )}
-      <text
-        x="50"
-        y="50"
-        textAnchor="middle"
-        dominantBaseline="central"
-        fill="rgba(255,255,255,0.95)"
-        fontSize={text.length > 1 ? 38 : 46}
-        fontWeight="600"
-        fontFamily="var(--font-geist-sans), system-ui, sans-serif"
-        letterSpacing="1"
-      >
-        {text}
-      </text>
     </svg>
   );
 }

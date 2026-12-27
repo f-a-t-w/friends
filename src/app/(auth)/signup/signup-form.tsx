@@ -89,7 +89,7 @@ export function SignUpForm({ inviteCode }: { inviteCode?: string }) {
       />
 
       {state.errors?.form && (
-        <p role="alert" className="text-[13px] text-danger">
+        <p role="alert" className="text-base text-danger">
           {state.errors.form}
         </p>
       )}

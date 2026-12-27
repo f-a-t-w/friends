@@ -20,8 +20,8 @@ export default async function SignUpPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-center gap-3 text-center">
-        <Wordmark size={26} />
-        <p className="text-sm text-muted">
+        <Wordmark />
+        <p className="text-base text-muted">
           {invite
             ? "Accept your invite and get on the map."
             : "Create an account to see where everyone is."}
@@ -32,11 +32,11 @@ export default async function SignUpPage({
         <SignUpForm inviteCode={invite} />
       </Card>
 
-      <p className="text-center text-[13px] text-faint">
+      <p className="text-center text-base text-muted">
         Already have an account?{" "}
         <Link
           href="/login"
-          className="font-medium text-accent hover:text-accent-hover"
+          className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
         >
           Sign in
         </Link>

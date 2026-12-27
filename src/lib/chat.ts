@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations, messages, users } from "@/db/schema";
-import { areFriends } from "@/lib/friends";
+import { areFriends, listFriends } from "@/lib/friends";
 import { type PublicUser, publicUserColumns } from "@/lib/users";
 
 /** Pairs are stored in lexicographic order so a conversation is unique. */
@@ -45,6 +45,43 @@ export async function getOrCreateConversation(userId: string, otherId: string) {
 
   // onConflictDoNothing returns nothing when another request won the race.
   return created ?? (await findConversation(userId, otherId)) ?? null;
+}
+
+export type OpenConversationResult =
+  | { status: "not-found" }
+  | { status: "not-friends"; other: PublicUser }
+  | {
+      status: "ok";
+      conversationId: string;
+      other: PublicUser;
+      messages: ChatMessage[];
+    };
+
+/**
+ * Everything needed to show the conversation with `username`, creating it on
+ * first use. Refuses anyone who isn't an accepted friend. Doesn't mark anything
+ * read: that's for the caller, once the messages are actually shown.
+ */
+export async function openConversation(
+  userId: string,
+  username: string,
+): Promise<OpenConversationResult> {
+  const [other] = await db
+    .select(publicUserColumns)
+    .from(users)
+    .where(eq(users.username, username.toLowerCase()))
+    .limit(1);
+  if (!other) return { status: "not-found" };
+
+  const conversation = await getOrCreateConversation(userId, other.id);
+  if (!conversation) return { status: "not-friends", other };
+
+  return {
+    status: "ok",
+    conversationId: conversation.id,
+    other,
+    messages: await listMessages(conversation.id, userId),
+  };
 }
 
 /** Confirms the caller is a participant. Never trust a conversation id. */
@@ -215,4 +252,22 @@ export async function listConversations(
   return summaries
     .filter((s) => s !== null)
     .sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
+}
+
+export type ChatOverview = {
+  conversations: ConversationSummary[];
+  /** Friends with no conversation yet. */
+  newContacts: PublicUser[];
+};
+
+export async function getChatOverview(userId: string): Promise<ChatOverview> {
+  const [summaries, friends] = await Promise.all([
+    listConversations(userId),
+    listFriends(userId),
+  ]);
+  const talkedTo = new Set(summaries.map((c) => c.other.id));
+  return {
+    conversations: summaries,
+    newContacts: friends.filter((f) => !talkedTo.has(f.id)),
+  };
 }

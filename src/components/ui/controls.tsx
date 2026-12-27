@@ -15,11 +15,11 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const BUTTON_VARIANTS = {
   primary:
-    "bg-accent text-white hover:bg-accent-hover disabled:hover:bg-accent shadow-[0_2px_12px_-2px_rgba(91,140,255,0.6)]",
+    "bg-accent text-white hover:bg-accent-hover disabled:hover:bg-accent",
   secondary:
-    "bg-surface-raised text-foreground border border-border-strong hover:border-accent/60 hover:bg-surface-raised/80",
-  ghost: "text-muted hover:text-foreground hover:bg-white/5",
-  danger: "bg-danger/15 text-danger border border-danger/40 hover:bg-danger/25",
+    "bg-surface-raised text-foreground hover:bg-border disabled:hover:bg-surface-raised",
+  ghost: "text-muted hover:text-foreground hover:bg-hover",
+  danger: "bg-danger/10 text-danger hover:bg-danger/20",
 } as const;
 
 export function Button({
@@ -33,16 +33,18 @@ export function Button({
       type="button"
       {...props}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        "inline-flex items-center justify-center shrink-0 gap-2 rounded-lg font-semibold transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-50",
-        size === "sm" ? "h-8 px-3 text-[13px]" : "h-10 px-4 text-sm",
+        size === "sm" ? "h-10 px-3 text-[15px]" : "h-11 px-4 text-base",
         BUTTON_VARIANTS[variant],
         className,
       )}
     />
   );
 }
+
+export const INPUT_CLASS =
+  "h-11 w-full min-w-0 rounded-lg border border-transparent bg-surface-raised px-3.5 text-base text-foreground placeholder:text-faint";
 
 // ComponentPropsWithRef so callers can pass `ref` — in React 19 it's an
 // ordinary prop and rides along with the spread onto <input>.
@@ -63,7 +65,10 @@ export function Field({
   const inputId = id ?? props.name;
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-[13px] font-medium text-muted">
+      <label
+        htmlFor={inputId}
+        className="text-[15px] font-semibold text-foreground"
+      >
         {label}
       </label>
       <input
@@ -71,19 +76,14 @@ export function Field({
         {...props}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${inputId}-error` : undefined}
-        className={cn(
-          "h-10 rounded-lg border bg-surface px-3 text-sm text-foreground placeholder:text-faint",
-          "transition-colors focus:outline-none focus:ring-2 focus:ring-accent/50",
-          error ? "border-danger" : "border-border focus:border-accent",
-          className,
-        )}
+        className={cn(INPUT_CLASS, error && "border-danger", className)}
       />
       {error ? (
-        <p id={`${inputId}-error`} className="text-xs text-danger">
+        <p id={`${inputId}-error`} className="text-sm text-danger">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-faint">{hint}</p>
+        <p className="text-sm text-faint">{hint}</p>
       ) : null}
     </div>
   );
@@ -97,12 +97,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-xl border border-border bg-surface/80 backdrop-blur-xl",
-        className,
-      )}
-    >
+    <div className={cn("rounded-xl bg-surface shadow-paper", className)}>
       {children}
     </div>
   );
@@ -130,10 +125,10 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-      <p className="text-sm font-medium text-foreground">{title}</p>
+    <div className="flex flex-col items-center gap-2 px-5 py-10 text-center">
+      <p className="font-heading text-lg text-foreground">{title}</p>
       {description && (
-        <p className="max-w-sm text-[13px] text-faint">{description}</p>
+        <p className="max-w-sm text-[15px] text-muted">{description}</p>
       )}
       {action && <div className="mt-2">{action}</div>}
     </div>

@@ -15,6 +15,7 @@ env.loadEnvConfig(process.cwd());
 const { db } = await import("@/db");
 const { conversations, friendships, invites, messages, userLocations, users } =
   await import("@/db/schema");
+const { AVATAR_ICON_NAMES } = await import("@/lib/avatar");
 const { hashPassword } = await import("@/lib/password");
 const { topCities } = await import("@/lib/geo/cities");
 const { describeLocation } = await import("@/lib/geo/cities");
@@ -220,6 +221,9 @@ async function main() {
         displayName,
         passwordHash,
         avatarSeed: `${username}-${i}`,
+        // One in three hasn't picked an icon, so initials show up too.
+        avatarIcon:
+          i % 3 === 0 ? null : AVATAR_ICON_NAMES[i % AVATAR_ICON_NAMES.length],
         bio: pick(BIOS),
       })
       .returning({ id: users.id });

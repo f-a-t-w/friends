@@ -1,30 +1,52 @@
 import { SessionProvider } from "next-auth/react";
 import type { ReactNode } from "react";
-import { MenuBar } from "@/components/menu-bar";
 import { countUnreadMessages } from "@/lib/chat";
-import { countIncomingRequests } from "@/lib/friends";
+import { countIncomingRequests, friendIds } from "@/lib/friends";
+import { getFriendMarkers, getMyLocation } from "@/lib/locations";
 import { requireSession } from "@/lib/session";
+import { getPublicUserById } from "@/lib/users";
+import { MapShell } from "./map-shell";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await requireSession();
+  const userId = session.user.id;
 
-  const [unreadMessages, pendingRequests] = await Promise.all([
-    countUnreadMessages(session.user.id),
-    countIncomingRequests(session.user.id),
-  ]);
+  const [user, markers, myLocation, friends, unreadMessages, pendingRequests] =
+    await Promise.all([
+      getPublicUserById(userId),
+      getFriendMarkers(userId),
+      getMyLocation(userId),
+      friendIds(userId),
+      countUnreadMessages(userId),
+      countIncomingRequests(userId),
+    ]);
+
+  const pin =
+    myLocation?.lat != null && myLocation.lon != null && myLocation.sharing
+      ? { lat: myLocation.lat, lon: myLocation.lon }
+      : null;
 
   return (
     <SessionProvider session={session}>
-      {/* The map fills the viewport and the bar floats over it, so it is never
-          pushed down or cropped. */}
-      <div className="relative flex h-dvh flex-col overflow-hidden">
-        <MenuBar
-          user={session.user}
-          unreadMessages={unreadMessages}
-          pendingRequests={pendingRequests}
-        />
-        <main className="relative flex-1 overflow-hidden">{children}</main>
-      </div>
+      <MapShell
+        // The account can be gone while its session cookie lives on.
+        user={
+          user ?? {
+            id: userId,
+            username: session.user.username,
+            displayName: session.user.name ?? session.user.username,
+            avatarSeed: session.user.avatarSeed,
+            avatarIcon: null,
+            bio: null,
+          }
+        }
+        badges={{ unreadMessages, pendingRequests }}
+        initialMarkers={markers}
+        myLocation={pin}
+        hasFriends={friends.length > 0}
+      >
+        {children}
+      </MapShell>
     </SessionProvider>
   );
 }

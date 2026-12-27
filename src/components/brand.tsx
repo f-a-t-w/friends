@@ -1,50 +1,44 @@
-export function Wordmark({ size = 20 }: { size?: number }) {
+/** The logo: a heavy, slab-footed W. Drawn, so it also works as an icon. */
+export const FAT_W = {
+  viewBox: "0 0 92 68",
+  /** Heavy downstrokes, lighter upstrokes, then the slabs on top. */
+  strokes: [
+    { d: "M17 10L31 57M46 14L60 57", width: 19 },
+    { d: "M31 57L46 14M60 57L75 10", width: 13 },
+    { d: "M6 7H31M63 7H86", width: 11 },
+  ],
+} as const;
+
+/** The W set in a line of text, a little taller than the capitals around it. */
+export function FatW() {
   return (
-    <span className="inline-flex items-center gap-2">
-      <GlobeMark size={size} />
-      <span
-        className="font-semibold tracking-tight text-foreground"
-        style={{ fontSize: size * 0.8 }}
-      >
-        friends
-      </span>
-    </span>
+    <svg
+      viewBox={FAT_W.viewBox}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="-mr-[0.05em] inline-block h-[0.86em] w-auto align-[-0.06em]"
+    >
+      {FAT_W.strokes.map(({ d, width }) => (
+        <path key={d} d={d} strokeWidth={width} />
+      ))}
+    </svg>
   );
 }
 
-export function GlobeMark({ size = 20 }: { size?: number }) {
+export function Wordmark({ size = 28 }: { size?: number }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      aria-hidden="true"
-      className="text-accent"
+    <span
+      className="font-heading whitespace-nowrap leading-none text-foreground"
+      style={{ fontSize: size }}
     >
-      <circle
-        cx="12"
-        cy="12"
-        r="9.25"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      />
-      <ellipse
-        cx="12"
-        cy="12"
-        rx="4.25"
-        ry="9.25"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        opacity="0.55"
-      />
-      <path
-        d="M2.9 9h18.2M2.9 15h18.2"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        opacity="0.55"
-      />
-      <circle cx="16.4" cy="7.6" r="2.4" fill="currentColor" />
-    </svg>
+      <span className="sr-only">friends around the World</span>
+      <span aria-hidden="true">
+        friends around the <FatW />
+        orld
+      </span>
+    </span>
   );
 }

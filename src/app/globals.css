@@ -6,47 +6,55 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Deep-space background for the quiet atlas. */
-  --background: #05070f;
-  --foreground: #e8ecf7;
-  --surface: #0b1020;
-  --surface-raised: #121a30;
-  --border: #1e2942;
-  --border-strong: #2c3a5c;
-  --muted: #8e9ab8;
-  --faint: #5c688a;
+  /* Garden book: printed-paper surfaces on a pale sage sea, deep leaf green for
+     actions, lilac for whatever is selected. Light only. */
+  --background: #fcfbf4;
+  --foreground: #23402c;
+  --surface: #fcfbf4;
+  --surface-raised: #ebf1e8;
+  --hover: #eef3e9;
+  --border: #dbe5d8;
+  --border-strong: #b4c7b6;
+  --muted: #4d6655;
+  --faint: #586f5f;
 
-  --accent: #5b8cff;
-  --accent-hover: #7aa2ff;
-  --accent-soft: #5b8cff1f;
-  --danger: #ff6b81;
-  --success: #4ade80;
+  --accent: #2e5a3b;
+  --accent-hover: #24492f;
+  --accent-soft: #e9e3f6;
+  --focus: #7a63c4;
+  /* Highlighter for counts of new things. Bright enough to sit on the green. */
+  --badge: #dcbcff;
+  --danger: #a8362b;
+  --success: #2e6b3f;
 
-  /* Broad-scale atlas palette, mirrored in the MapLibre fallback style. */
-  --ocean: #0a1026;
-  --land: #1b2745;
-  --land-stroke: #33456e;
+  /* Mirrored in components/map/map-theme.ts. */
+  --sea: #cfe3da;
 
-  /* shadcn semantic tokens, tuned to the existing fixed dark theme. */
-  --card: var(--surface-raised);
+  /* The night sky around the globe. */
+  --sky: #0d1426;
+
+  --paper-shadow: 0 1px 2px #23402c33, 0 8px 24px #23402c1f;
+
+  /* shadcn semantic tokens. */
+  --card: var(--surface);
   --card-foreground: var(--foreground);
-  --popover: var(--surface-raised);
+  --popover: var(--surface);
   --popover-foreground: var(--foreground);
   --primary: var(--accent);
   --primary-foreground: #ffffff;
-  --secondary: #19233e;
+  --secondary: var(--surface-raised);
   --secondary-foreground: var(--foreground);
   --muted-foreground: var(--muted);
-  --accent-foreground: var(--foreground);
+  --accent-foreground: #ffffff;
   --destructive: var(--danger);
-  --input: var(--border);
-  --ring: var(--accent);
-  --chart-1: #7aa2ff;
-  --chart-2: #4ade80;
-  --chart-3: #fbbf24;
-  --chart-4: #c084fc;
-  --chart-5: #fb7185;
-  --radius: 0.625rem;
+  --input: var(--border-strong);
+  --ring: var(--focus);
+  --chart-1: #2e5a3b;
+  --chart-2: #7a63c4;
+  --chart-3: #c98a12;
+  --chart-4: #a8362b;
+  --chart-5: #2c7480;
+  --radius: 0.5rem;
   --sidebar: var(--surface);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--accent);
@@ -54,7 +62,7 @@
   --sidebar-accent: var(--surface-raised);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
-  --sidebar-ring: var(--accent);
+  --sidebar-ring: var(--focus);
 }
 
 @theme inline {
@@ -69,11 +77,15 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
+  --color-hover: var(--hover);
+  --color-focus: var(--focus);
+  --color-badge: var(--badge);
+  --color-sea: var(--sea);
+  --shadow-paper: var(--paper-shadow);
   --color-danger: var(--danger);
   --color-success: var(--success);
-  --font-sans: var(--font-figtree);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-sans: var(--font-karla), system-ui, sans-serif;
+  --font-heading: var(--font-young-serif), Georgia, serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -115,38 +127,166 @@ body {
 }
 
 body {
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  accent-color: var(--accent);
+  caret-color: var(--accent);
 }
 
 ::selection {
   background: var(--accent-soft);
 }
 
-/* The map keeps OSM/provider attribution visible. Popup chrome is replaced by
-   the existing React card so it stays consistent with the rest of the app. */
-.maplibregl-canvas {
-  outline: none;
+/* Dots and four-pointed stars behind the globe. Tiles of different sizes, so the
+   pattern doesn't visibly repeat. */
+.night-sky {
+  background-color: var(--sky);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420' fill='%23fcfbf4'%3E%3Cpath d='M378 383Q379 387 383 388Q379 389 378 393Q377 389 373 388Q377 387 378 383'/%3E%3Ccircle cx='365' cy='45' r='0.9' opacity='0.45'/%3E%3Ccircle cx='246' cy='180' r='0.7' opacity='0.45'/%3E%3Ccircle cx='222' cy='64' r='0.7' opacity='0.85'/%3E%3Ccircle cx='88' cy='188' r='1.5' opacity='0.85'/%3E%3Ccircle cx='22' cy='46' r='0.7' opacity='0.65'/%3E%3Ccircle cx='293' cy='179' r='0.7' opacity='0.65'/%3E%3Ccircle cx='215' cy='303' r='1.5' opacity='0.45'/%3E%3Ccircle cx='154' cy='35' r='0.7' opacity='0.45'/%3E%3Ccircle cx='322' cy='245' r='1.1' opacity='0.65'/%3E%3Ccircle cx='273' cy='258' r='0.9' opacity='0.65'/%3E%3Ccircle cx='396' cy='156' r='1.1' opacity='0.45'/%3E%3Ccircle cx='266' cy='84' r='0.7' opacity='0.45'/%3E%3Ccircle cx='83' cy='140' r='0.9' opacity='0.85'/%3E%3Ccircle cx='335' cy='89' r='0.9' opacity='0.65'/%3E%3Ccircle cx='27' cy='121' r='0.7' opacity='0.65'/%3E%3Ccircle cx='143' cy='158' r='0.9' opacity='0.45'/%3E%3Ccircle cx='322' cy='292' r='1.5' opacity='0.65'/%3E%3Ccircle cx='228' cy='376' r='1.5' opacity='0.45'/%3E%3Ccircle cx='78' cy='398' r='1.5' opacity='0.45'/%3E%3Ccircle cx='34' cy='177' r='0.9' opacity='0.85'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='610' height='610' fill='%23fcfbf4'%3E%3Cpath d='M185 247Q186 251 190 252Q186 253 185 257Q184 253 180 252Q184 251 185 247'/%3E%3Ccircle cx='464' cy='338' r='1.5' opacity='0.85'/%3E%3Ccircle cx='334' cy='496' r='1.1' opacity='0.85'/%3E%3Ccircle cx='76' cy='382' r='0.9' opacity='0.85'/%3E%3Ccircle cx='207' cy='340' r='1.1' opacity='0.65'/%3E%3Ccircle cx='502' cy='158' r='0.9' opacity='0.65'/%3E%3Ccircle cx='570' cy='58' r='1.5' opacity='0.65'/%3E%3Ccircle cx='341' cy='330' r='0.7' opacity='0.65'/%3E%3Ccircle cx='288' cy='275' r='1.5' opacity='0.65'/%3E%3Ccircle cx='433' cy='14' r='0.9' opacity='0.85'/%3E%3Ccircle cx='233' cy='472' r='0.9' opacity='0.45'/%3E%3Ccircle cx='95' cy='520' r='1.1' opacity='0.65'/%3E%3Ccircle cx='113' cy='275' r='1.5' opacity='0.45'/%3E%3Ccircle cx='260' cy='60' r='0.7' opacity='0.65'/%3E%3Ccircle cx='187' cy='539' r='1.5' opacity='0.65'/%3E%3Ccircle cx='467' cy='407' r='0.9' opacity='0.85'/%3E%3Ccircle cx='367' cy='183' r='1.5' opacity='0.65'/%3E%3Ccircle cx='162' cy='175' r='0.9' opacity='0.65'/%3E%3Ccircle cx='64' cy='139' r='0.7' opacity='0.85'/%3E%3Ccircle cx='588' cy='384' r='1.1' opacity='0.65'/%3E%3Ccircle cx='37' cy='485' r='0.9' opacity='0.65'/%3E%3Ccircle cx='184' cy='58' r='1.1' opacity='0.85'/%3E%3Ccircle cx='287' cy='428' r='1.5' opacity='0.45'/%3E%3Ccircle cx='91' cy='66' r='1.5' opacity='0.85'/%3E%3Ccircle cx='262' cy='198' r='0.9' opacity='0.65'/%3E%3C/svg%3E");
 }
 
-.friends-marker-popup .maplibregl-popup-content {
+/* Some more stars on top, in three groups that dim and brighten out of step. */
+.twinkle {
+  position: absolute;
+  inset: 0;
+  animation: twinkle 5s ease-in-out infinite alternate;
+}
+
+.twinkle-a {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='540' height='540' fill='%23fcfbf4'%3E%3Cpath d='M518 346Q519 352 525 353Q519 354 518 360Q517 354 511 353Q517 352 518 346'/%3E%3Cpath d='M234 36Q235 43 242 44Q235 45 234 52Q233 45 226 44Q233 43 234 36'/%3E%3Ccircle cx='446' cy='214' r='1.4'/%3E%3Ccircle cx='30' cy='214' r='1.4'/%3E%3Ccircle cx='378' cy='357' r='1.4'/%3E%3C/svg%3E");
+}
+
+.twinkle-b {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='700' height='700' fill='%23fcfbf4'%3E%3Cpath d='M520 555Q521 560 526 561Q521 562 520 567Q519 562 514 561Q519 560 520 555'/%3E%3Cpath d='M326 512Q327 519 334 520Q327 521 326 528Q325 521 318 520Q325 519 326 512'/%3E%3Ccircle cx='639' cy='298' r='1.4'/%3E%3Ccircle cx='476' cy='674' r='1.4'/%3E%3Ccircle cx='552' cy='91' r='1.7'/%3E%3C/svg%3E");
+  animation-duration: 3.7s;
+  animation-delay: -2s;
+}
+
+.twinkle-c {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='830' height='830' fill='%23fcfbf4'%3E%3Cpath d='M643 258Q644 263 649 264Q644 265 643 270Q642 265 637 264Q642 263 643 258'/%3E%3Cpath d='M579 351Q580 358 587 359Q580 360 579 367Q578 360 571 359Q578 358 579 351'/%3E%3Ccircle cx='747' cy='768' r='1.4'/%3E%3Ccircle cx='449' cy='285' r='1.7'/%3E%3Ccircle cx='551' cy='647' r='1.7'/%3E%3Ccircle cx='465' cy='63' r='1.4'/%3E%3C/svg%3E");
+  animation-duration: 6.3s;
+  animation-delay: -4s;
+}
+
+/* The front page for signed-out visitors. The globe and text take every colour
+   from here. */
+.landing {
+  --landing-line: #fcfbf4;
+  --landing-globe: #121b33;
+  --landing-action: var(--badge);
+  --landing-on-action: var(--foreground);
+  color: var(--surface);
+  background: var(--sky);
+}
+
+@keyframes twinkle {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .twinkle {
+    animation: none;
+  }
+}
+
+/* Browsers draw this one in their own blue. */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  cursor: pointer;
+  background: var(--muted);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
+    center / contain;
+}
+
+/* Popup chrome is replaced by the friend card, so it looks like the rest of the
+   app. `.maplibregl-map` outranks MapLibre's own rules, whichever loads last. */
+.maplibregl-map {
+  font: inherit;
+}
+
+.maplibregl-canvas-container:focus-visible,
+.maplibregl-canvas:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.maplibregl-map .maplibregl-popup {
+  z-index: 1;
+}
+
+.maplibregl-map .maplibregl-popup-content {
   padding: 0;
-  background: transparent;
-  box-shadow: none;
+  border-radius: 0.625rem;
+  background: var(--surface);
+  box-shadow: var(--paper-shadow);
 }
 
-.friends-marker-popup .maplibregl-popup-tip {
-  border-top-color: var(--surface);
+.maplibregl-map .maplibregl-popup-tip {
+  display: none;
 }
 
-.maplibregl-ctrl-attrib {
+.maplibregl-map .maplibregl-ctrl-group {
+  border-radius: 0.625rem;
+  background: var(--surface);
+  box-shadow: var(--paper-shadow);
+  overflow: hidden;
+}
+
+.maplibregl-map .maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+
+.maplibregl-map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--border);
+}
+
+.maplibregl-map .maplibregl-ctrl-group button:not(:disabled):hover {
+  background: var(--hover);
+}
+
+.maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
+  margin: 0 1rem 0.5rem 0;
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib {
   border-radius: 0.375rem 0 0 0;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.maplibregl-map .maplibregl-ctrl-attrib a {
   color: var(--muted);
 }
 
-.maplibregl-ctrl-attrib a {
-  color: var(--accent-hover);
+/* On a phone the card is a sheet above the dock, and pinching does the zooming. */
+@media (width < 40rem) {
+  .maplibregl-map .maplibregl-popup {
+    position: absolute;
+    inset: auto 0.75rem 5.75rem;
+    /* biome-ignore lint/complexity/noImportantStyles: MapLibre positions the
+       popup with inline styles, which only this can override. */
+    max-width: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: same. */
+    transform: none !important;
+  }
+
+  .maplibregl-map .maplibregl-popup-content {
+    width: 100%;
+  }
+
+  .maplibregl-map .maplibregl-ctrl-group {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -163,10 +303,19 @@ body {
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-focus;
   }
   body {
     @apply bg-background text-foreground;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading text-balance;
+  }
+  :focus-visible {
+    outline-width: 3px;
+    outline-offset: 2px;
   }
   html {
     @apply font-sans;
