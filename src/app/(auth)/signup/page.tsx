@@ -23,7 +23,7 @@ export default async function SignUpPage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-center gap-3 text-center">
         <Wordmark />
-        <p className="text-base text-muted">
+        <p className="text-lg">
           {invite
             ? "Accept your invite and get on the map."
             : "friends is invite-only."}
@@ -42,11 +42,11 @@ export default async function SignUpPage({
         )}
       </Card>
 
-      <p className="text-center text-base text-muted">
+      <p className="text-center text-base">
         Already have an account?{" "}
         <Link
           href="/login"
-          className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
+          className="font-semibold underline underline-offset-4 hover:no-underline"
         >
           Sign in
         </Link>

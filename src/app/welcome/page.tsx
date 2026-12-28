@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { FatW } from "@/components/brand";
+import { FatW, Logo } from "@/components/brand";
 import { getSession } from "@/lib/session";
 import { NightSky } from "../(app)/night-sky";
 import { LineGlobe } from "./line-globe";
@@ -20,6 +20,9 @@ export default async function WelcomePage() {
       <LineGlobe />
 
       <div className="relative flex max-w-[38rem] flex-col items-center text-center">
+        <span className="mb-5 flex rounded-full bg-(--landing-globe)">
+          <Logo className="size-[clamp(5.5rem,14vw,8rem)]" />
+        </span>
         <h1 className="text-[clamp(2.6rem,8.4vw,5.5rem)] leading-[1.02] tracking-[-0.02em]">
           <span className="sr-only">friends around the World</span>
           <span aria-hidden="true">

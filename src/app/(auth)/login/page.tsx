@@ -20,7 +20,7 @@ export default async function LoginPage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-center gap-3 text-center">
         <Wordmark />
-        <p className="text-base text-muted">See where everyone is. Roughly.</p>
+        <p className="text-lg">See where everyone is. Roughly.</p>
       </div>
 
       <Card className="p-6">
@@ -32,7 +32,7 @@ export default async function LoginPage({
         <LoginForm callbackUrl={callbackUrl} />
       </Card>
 
-      <p className="text-center text-base text-muted">
+      <p className="text-center text-base">
         No account? Ask a friend for an invite link.
       </p>
     </div>
