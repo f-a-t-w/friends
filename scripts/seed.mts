@@ -6,13 +6,15 @@
  * Locations go through the real fuzzLocation path, so seeded data exercises the
  * exact same privacy code as production.
  *
- * Idempotent: wipes every table and rebuilds.
+ * Idempotent: wipes every table and rebuilds. Refuses to if the database holds
+ * any account that isn't demo data, unless run with --force.
  */
 import env from "@next/env";
 
 env.loadEnvConfig(process.cwd());
 
 const { db } = await import("@/db");
+const { and, ne, notLike } = await import("drizzle-orm");
 const { conversations, friendships, invites, messages, userLocations, users } =
   await import("@/db/schema");
 const { AVATAR_ICON_NAMES } = await import("@/lib/avatar");
@@ -168,7 +170,27 @@ function jitterAround(lat: number, lon: number) {
   };
 }
 
+/** Guards against pointing DATABASE_URL at production by mistake. */
+async function assertOnlyDemoData() {
+  if (process.argv.includes("--force")) return;
+  const [real] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(ne(users.email, DEMO_EMAIL), notLike(users.email, "%@example.com")),
+    )
+    .limit(1);
+  if (!real) return;
+  console.error(
+    "[seed] This database has real accounts, and seeding deletes everything.\n" +
+      "       Check DATABASE_URL, or run `npm run seed -- --force` to wipe it.",
+  );
+  process.exit(1);
+}
+
 async function main() {
+  await assertOnlyDemoData();
+
   console.log("[seed] clearing existing data");
   // Order matters: children before parents, even with cascades on.
   await db.delete(messages);

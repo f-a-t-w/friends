@@ -94,9 +94,11 @@ export function inviteUrl(code: string, origin: string) {
 /**
  * MVP stand-in for real email delivery: the message is logged so you can copy
  * it out of the dev server, and the UI also renders it for manual sharing.
+ * Production logs nothing, to keep addresses and live invite links out of them.
  * Swapping in a provider later means changing only this function.
  */
 export function deliverInviteEmail(to: string, from: string, url: string) {
+  if (process.env.NODE_ENV === "production") return;
   console.info(
     [
       "",

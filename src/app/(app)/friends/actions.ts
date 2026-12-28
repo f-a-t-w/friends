@@ -72,6 +72,15 @@ export async function removeFriendAction(otherId: string) {
 }
 
 async function currentOrigin(): Promise<string> {
+  // In production, always link to the real domain, even when the inviter is on
+  // one of the deployment's *.vercel.app addresses.
+  if (
+    process.env.VERCEL_ENV === "production" &&
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+
   const headerList = await headers();
   const host = headerList.get("host") ?? "localhost:3000";
   const proto = headerList.get("x-forwarded-proto") ?? "http";
@@ -101,8 +110,8 @@ export async function createInviteAction(
 
   if (email) {
     const me = await getUserById(userId);
-    // No mail provider in the MVP: the message is logged for the developer and
-    // shown in the UI so it can be sent by hand.
+    // No mail provider in the MVP: the link is shown in the UI so it can be sent by
+    // hand, and logged in development.
     deliverInviteEmail(email, me?.displayName ?? "A friend", url);
   }
 

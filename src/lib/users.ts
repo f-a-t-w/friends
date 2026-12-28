@@ -75,7 +75,7 @@ export async function searchUsers(
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
 
-  const prefix = `${q.replaceAll("%", "").replaceAll("_", "")}%`;
+  const prefix = `${q.replace(/[%_\\]/g, "")}%`;
   return db
     .select(publicUserColumns)
     .from(users)

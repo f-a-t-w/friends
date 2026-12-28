@@ -34,7 +34,7 @@ yarn-error.log*
 .env*
 !.env.example
 
-# local sqlite database
+# old local sqlite database, from before Postgres
 /sqlite.db
 /sqlite.db-*
 

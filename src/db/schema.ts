@@ -1,24 +1,26 @@
-import { sql } from "drizzle-orm";
 import {
+  boolean,
+  doublePrecision,
   index,
-  integer,
-  real,
-  sqliteTable,
+  pgTable,
   text,
+  timestamp,
   uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+} from "drizzle-orm/pg-core";
 
 const id = () =>
   text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID());
 
-const createdAt = () =>
-  integer("created_at", { mode: "timestamp" })
-    .notNull()
-    .default(sql`(unixepoch())`);
+// Millisecond precision, to match JS dates. Postgres defaults to microseconds,
+// which would make the chat's `since` cursor return the last message again.
+const instant = (name: string) =>
+  timestamp(name, { withTimezone: true, precision: 3 });
 
-export const users = sqliteTable(
+const createdAt = () => instant("created_at").notNull().defaultNow();
+
+export const users = pgTable(
   "users",
   {
     id: id(),
@@ -44,26 +46,24 @@ export const users = sqliteTable(
  * `fuzzLocation`. The user's precise position is never written to disk — it
  * exists only in memory for the duration of the request that sets it.
  */
-export const userLocations = sqliteTable("user_locations", {
+export const userLocations = pgTable("user_locations", {
   userId: text("user_id")
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   // Nullable: a row exists as soon as the user expresses a sharing preference,
   // which can happen before they have ever set a location. Storing 0/0 instead
   // would drop them onto Null Island on the map.
-  lat: real("lat"),
-  lon: real("lon"),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
   // Human-readable "Berlin, Germany", resolved offline from the city list.
   label: text("label"),
-  sharing: integer("sharing", { mode: "boolean" }).notNull().default(true),
-  updatedAt: integer("updated_at", { mode: "timestamp" })
-    .notNull()
-    .default(sql`(unixepoch())`),
+  sharing: boolean("sharing").notNull().default(true),
+  updatedAt: instant("updated_at").notNull().defaultNow(),
 });
 
 export type FriendshipStatus = "pending" | "accepted" | "declined" | "blocked";
 
-export const friendships = sqliteTable(
+export const friendships = pgTable(
   "friendships",
   {
     id: id(),
@@ -78,7 +78,7 @@ export const friendships = sqliteTable(
       .notNull()
       .default("pending"),
     createdAt: createdAt(),
-    respondedAt: integer("responded_at", { mode: "timestamp" }),
+    respondedAt: instant("responded_at"),
   },
   (t) => [
     // One row per ordered pair. The query layer checks both directions before
@@ -91,7 +91,7 @@ export const friendships = sqliteTable(
 
 export type InviteStatus = "pending" | "accepted" | "revoked";
 
-export const invites = sqliteTable(
+export const invites = pgTable(
   "invites",
   {
     id: id(),
@@ -103,7 +103,7 @@ export const invites = sqliteTable(
     email: text("email"),
     status: text("status").$type<InviteStatus>().notNull().default("pending"),
     createdAt: createdAt(),
-    acceptedAt: integer("accepted_at", { mode: "timestamp" }),
+    acceptedAt: instant("accepted_at"),
     acceptedByUserId: text("accepted_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -118,7 +118,7 @@ export const invites = sqliteTable(
  * `userAId` / `userBId` are stored in lexicographic order so that any pair of
  * users maps to exactly one row regardless of who opened the chat.
  */
-export const conversations = sqliteTable(
+export const conversations = pgTable(
   "conversations",
   {
     id: id(),
@@ -136,7 +136,7 @@ export const conversations = sqliteTable(
   ],
 );
 
-export const messages = sqliteTable(
+export const messages = pgTable(
   "messages",
   {
     id: id(),
@@ -147,10 +147,10 @@ export const messages = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     body: text("body").notNull(),
-    createdAt: integer("created_at", { mode: "timestamp_ms" })
+    createdAt: instant("created_at")
       .notNull()
       .$defaultFn(() => new Date()),
-    readAt: integer("read_at", { mode: "timestamp_ms" }),
+    readAt: instant("read_at"),
   },
   (t) => [
     index("messages_conversation_idx").on(t.conversationId, t.createdAt),

@@ -5,9 +5,12 @@ atlas showing roughly where your friends are — deliberately never precisely.
 
 ## Getting started
 
+You need Node 24 (`nvm use` picks it up from `.nvmrc`) and a Postgres database.
+A development branch of the Neon project works well.
+
 ```bash
 npm install
-cp .env.example .env.local     # then fill in the two secrets below
+cp .env.example .env.local     # then fill in the database URLs and secrets
 npm run db:migrate
 npm run seed                   # optional: 100 demo friends around the world
 npm run dev
@@ -25,6 +28,34 @@ The seed creates a demo login:
 ```
 demo@friends.app / demo1234
 ```
+
+## Deploying
+
+The app runs on Vercel with a Neon Postgres database.
+
+1. **Import the repository in Vercel.** `vercel.json` already sets the build
+   command.
+2. **Set the environment variables** for Production: `DATABASE_URL` (Neon's
+   pooled string), `DATABASE_URL_UNPOOLED` (the direct one), `AUTH_SECRET` and
+   `LOCATION_SALT`. Generate fresh secrets rather than reusing local ones, and
+   keep a copy of `LOCATION_SALT`: it can never change. Neon's Vercel
+   integration sets the two database URLs for you.
+3. **Keep the regions together.** `vercel.json` runs functions in Frankfurt
+   (`fra1`), next to the Neon project in `aws-eu-central-1`. If the database
+   moves, change that too: most pages make several queries, so distance adds up.
+4. **Add the domain** under Settings > Domains. Invite links use it
+   automatically, through `VERCEL_PROJECT_PRODUCTION_URL`.
+
+Production builds apply pending migrations before building, so commit the output
+of `npm run db:generate` with any schema change. The old version keeps serving
+until the build finishes, so migrations must not break it.
+
+Preview builds don't migrate, because a preview sharing the production database
+would apply unmerged migrations to it. If you turn on a Neon branch per preview,
+set `MIGRATE_PREVIEWS=true` for the Preview environment.
+
+Don't seed production: the demo login is public. `npm run seed` refuses to run
+on a database that has real accounts.
 
 ## How the location privacy works
 
@@ -53,6 +84,7 @@ observations of the same point return exactly one distinct value.
 | --- | --- |
 | `npm run dev` | Dev server |
 | `npm run build` | Production build |
+| `npm run vercel-build` | What Vercel runs: check env, migrate, build |
 | `npm test` | Location-fuzzing tests |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | Biome |
@@ -70,7 +102,8 @@ observations of the same point return exactly one distinct value.
   through the client `signIn` from `next-auth/react` rather than the server
   action, which currently fails on Next 16
   ([#13388](https://github.com/nextauthjs/next-auth/issues/13388)).
-- **Drizzle + better-sqlite3.** One file, `sqlite.db`, migrations in `drizzle/`.
+- **Drizzle + Postgres**, through `pg` with a connection pool. Migrations live in
+  `drizzle/`.
 - **MapLibre GL JS** renders a client-only, 2D map. Set
   `NEXT_PUBLIC_MAP_STYLE_URL` to a first-party-hosted, OSM-derived MapLibre
   style in production. This repository intentionally does not hard-code public
@@ -89,5 +122,5 @@ observations of the same point return exactly one distinct value.
 
 ## Not in this MVP
 
-Real email delivery (invite emails are logged to the server console), avatar
+Real email delivery (invite emails are only logged in development), avatar
 uploads, OAuth providers, realtime sockets, group chat, and rate limiting.

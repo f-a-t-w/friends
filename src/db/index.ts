@@ -1,28 +1,37 @@
 import "server-only";
 
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
+import { attachDatabasePool } from "@vercel/functions";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import * as schema from "./schema";
 
-// Turbopack re-evaluates server modules on every HMR cycle. Without a global
-// cache that opens a fresh SQLite handle per edit, which under WAL leads to
-// lock contention and SQLITE_BUSY.
-const globalForDb = globalThis as unknown as {
-  sqlite?: Database.Database;
-};
-
-const sqlite =
-  globalForDb.sqlite ?? new Database(process.env.DB_FILE_NAME ?? "./sqlite.db");
-
-if (!globalForDb.sqlite) {
-  sqlite.pragma("journal_mode = WAL");
-  // SQLite disables foreign key enforcement per connection by default, which
-  // would make every .references() in the schema inert.
-  sqlite.pragma("foreign_keys = ON");
-  sqlite.pragma("busy_timeout = 5000");
+function createPool() {
+  // Without this, pg silently falls back to localhost.
+  if (!process.env.DATABASE_URL) {
+    throw new Error("DATABASE_URL is not set. See .env.example.");
+  }
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    idleTimeoutMillis: 5000,
+  });
+  // An idle connection dropped by the server (Neon scaling to zero, say) emits
+  // "error" on the pool, which would otherwise crash the process.
+  pool.on("error", (error) => {
+    console.error("[db] idle connection lost:", error.message);
+  });
+  // Closes idle connections before Vercel suspends the function. Does nothing
+  // elsewhere.
+  attachDatabasePool(pool);
+  return pool;
 }
 
-if (process.env.NODE_ENV !== "production") globalForDb.sqlite = sqlite;
+// Turbopack re-evaluates server modules on every HMR cycle. Without a global
+// cache that opens a fresh pool per edit until Postgres runs out of connections.
+const globalForDb = globalThis as unknown as { pool?: Pool };
 
-export const db = drizzle({ client: sqlite, schema });
+const pool = globalForDb.pool ?? createPool();
+
+if (process.env.NODE_ENV !== "production") globalForDb.pool = pool;
+
+export const db = drizzle({ client: pool, schema });
 export { schema };

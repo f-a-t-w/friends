@@ -599,8 +599,7 @@ function InviteView({
             </Button>
             {created.email && (
               <p className="mt-2 text-sm text-muted">
-                No mail is actually sent in this build. The message was printed
-                to the server console, so send the link yourself for now.
+                We can't send emails yet, so send them the link yourself.
               </p>
             )}
           </div>

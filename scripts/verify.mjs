@@ -4,10 +4,13 @@
  * privacy, sharing, connections, invites and chat.
  *
  *   node scripts/verify.mjs
+ *
+ * Set BASE_URL to check a server other than http://localhost:3000, and
+ * CHROME_PATH if Chrome isn't at /usr/bin/google-chrome.
  */
 import { chromium } from "playwright";
 
-const BASE = "http://localhost:3000";
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const results = [];
 let failures = 0;
 
@@ -19,7 +22,7 @@ function check(name, ok, detail = "") {
 }
 
 const browser = await chromium.launch({
-  executablePath: "/usr/bin/google-chrome",
+  executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome",
   args: [
     "--use-gl=angle",
     "--use-angle=swiftshader",

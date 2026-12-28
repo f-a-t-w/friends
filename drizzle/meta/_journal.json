@@ -1,19 +1,12 @@
 {
   "version": "7",
-  "dialect": "sqlite",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "6",
-      "when": 1785578843811,
-      "tag": "0000_narrow_invisible_woman",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "6",
-      "when": 1798390171977,
-      "tag": "0001_avatar_icon",
+      "version": "7",
+      "when": 1798452275666,
+      "tag": "0000_init",
       "breakpoints": true
     }
   ]
