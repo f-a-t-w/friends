@@ -1,4 +1,6 @@
-/** The logo: a heavy, slab-footed W. Drawn, so it also works as an icon. */
+import { cn } from "@/lib/utils";
+
+/** The heavy, slab-footed W that starts "World". */
 export const FAT_W = {
   viewBox: "0 0 92 68",
   /** Heavy downstrokes, lighter upstrokes, then the slabs on top. */
@@ -8,6 +10,22 @@ export const FAT_W = {
     { d: "M6 7H31M63 7H86", width: 11 },
   ],
 } as const;
+
+/**
+ * The round logo: a globe with "f-a-t W" on it. It is a mask filled with the text
+ * colour, so it goes dark or light together with the words next to it.
+ */
+export function Logo({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-block size-[1.6em] shrink-0 bg-current mask-[url(/logo.svg)] mask-contain mask-center mask-no-repeat",
+        className,
+      )}
+    />
+  );
+}
 
 /** The W set in a line of text, a little taller than the capitals around it. */
 export function FatW() {
@@ -36,6 +54,7 @@ export function Wordmark({ size = 28 }: { size?: number }) {
     >
       <span className="sr-only">friends around the World</span>
       <span aria-hidden="true">
+        <Logo className="mx-auto mb-[0.4em] block size-[3.4em]" />
         friends around the <FatW />
         orld
       </span>
