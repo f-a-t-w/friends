@@ -40,7 +40,7 @@ import {
   markerImage,
 } from "./marker-canvas";
 import { MarkerCard, NearbyCard } from "./marker-card";
-import { privacyMaxZoom } from "./privacy-zoom";
+import { limitZoom, privacyMaxZoom } from "./privacy-zoom";
 import { MAP_WORKER_URL } from "./worker-url";
 
 // Turbopack cannot infer MapLibre's worker URL from its package-level
@@ -440,10 +440,7 @@ export function FriendsMap({
         container.clientWidth,
         container.clientHeight,
       );
-      if (Math.abs(map.getMaxZoom() - nextMaxZoom) > 0.01) {
-        map.setMaxZoom(nextMaxZoom);
-      }
-      if (map.getZoom() > nextMaxZoom) map.zoomTo(nextMaxZoom, { duration: 0 });
+      limitZoom(map, nextMaxZoom);
       if (process.env.NODE_ENV !== "production") {
         (
           window as Window & {
