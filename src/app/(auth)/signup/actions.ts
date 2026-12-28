@@ -1,11 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { db } from "@/db";
 import { violatedUniqueIndex } from "@/db/errors";
 import { users } from "@/db/schema";
 import { generateAvatarSeed } from "@/lib/avatar";
 import { clientIp } from "@/lib/client-ip";
+import { sendVerificationEmail } from "@/lib/email";
 import { getOpenInvite, redeemInvite } from "@/lib/invites";
 import { hashPassword } from "@/lib/password";
 import { allowAttempt } from "@/lib/rate-limit";
@@ -55,8 +57,9 @@ export async function signUpAction(
   }
 
   const passwordHash = await hashPassword(password);
+  let created: { id: string; email: string; username: string };
   try {
-    await db.transaction(async (tx) => {
+    created = await db.transaction(async (tx) => {
       const [user] = await tx
         .insert(users)
         .values({
@@ -66,10 +69,15 @@ export async function signUpAction(
           passwordHash,
           avatarSeed: generateAvatarSeed(),
         })
-        .returning({ id: users.id, email: users.email });
+        .returning({
+          id: users.id,
+          email: users.email,
+          username: users.username,
+        });
       if (!(await redeemInvite(tx, inviteCode, user))) {
         throw new InviteUnusable();
       }
+      return user;
     });
   } catch (error) {
     if (error instanceof InviteUnusable) {
@@ -86,6 +94,13 @@ export async function signUpAction(
         throw error;
     }
   }
+
+  // If this fails, the account section offers to send it again.
+  after(() =>
+    sendVerificationEmail(created).catch((error) => {
+      console.error("[email] verification not sent:", error);
+    }),
+  );
 
   // The client signs in from here — see LoginForm for why the server-action
   // signIn is avoided on Next 16.

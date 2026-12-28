@@ -28,6 +28,8 @@ export const users = pgTable(
   {
     id: id(),
     email: text("email").notNull(),
+    // Null until the person opens a link sent to the address.
+    emailVerifiedAt: instant("email_verified_at"),
     username: text("username").notNull(),
     displayName: text("display_name").notNull(),
     passwordHash: text("password_hash").notNull(),
@@ -66,6 +68,23 @@ export const userLocations = pgTable("user_locations", {
   sharing: boolean("sharing").notNull().default(true),
   updatedAt: instant("updated_at").notNull().defaultNow(),
 });
+
+export type EmailTokenPurpose = "verify-email" | "reset-password";
+
+/** One-time links sent by email. See `src/lib/email-tokens.ts`. */
+export const emailTokens = pgTable(
+  "email_tokens",
+  {
+    // Only a hash, so reading this table isn't enough to take over an account.
+    tokenHash: text("token_hash").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    purpose: text("purpose").$type<EmailTokenPurpose>().notNull(),
+    expiresAt: instant("expires_at").notNull(),
+  },
+  (t) => [index("email_tokens_user_idx").on(t.userId, t.purpose)],
+);
 
 export type FriendshipStatus = "pending" | "accepted" | "declined";
 

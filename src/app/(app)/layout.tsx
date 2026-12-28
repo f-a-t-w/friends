@@ -4,22 +4,30 @@ import { countUnreadMessages } from "@/lib/chat";
 import { countIncomingRequests, friendIds } from "@/lib/friends";
 import { getFriendMarkers, getMyLocation } from "@/lib/locations";
 import { requireSession } from "@/lib/session";
-import { getPublicUserById } from "@/lib/users";
+import { getPublicUserById, isEmailVerified } from "@/lib/users";
 import { MapShell } from "./map-shell";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const session = await requireSession();
   const userId = session.user.id;
 
-  const [user, markers, myLocation, friends, unreadMessages, pendingRequests] =
-    await Promise.all([
-      getPublicUserById(userId),
-      getFriendMarkers(userId),
-      getMyLocation(userId),
-      friendIds(userId),
-      countUnreadMessages(userId),
-      countIncomingRequests(userId),
-    ]);
+  const [
+    user,
+    emailVerified,
+    markers,
+    myLocation,
+    friends,
+    unreadMessages,
+    pendingRequests,
+  ] = await Promise.all([
+    getPublicUserById(userId),
+    isEmailVerified(userId),
+    getFriendMarkers(userId),
+    getMyLocation(userId),
+    friendIds(userId),
+    countUnreadMessages(userId),
+    countIncomingRequests(userId),
+  ]);
 
   const pin =
     myLocation?.lat != null && myLocation.lon != null && myLocation.sharing
@@ -43,6 +51,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         badges={{ unreadMessages, pendingRequests }}
         initialMarkers={markers}
         myLocation={pin}
+        emailVerified={emailVerified}
         hasFriends={friends.length > 0}
       >
         {children}

@@ -43,7 +43,10 @@ The app runs on Vercel with a Neon Postgres database.
 3. **Keep the regions together.** `vercel.json` runs functions in Frankfurt
    (`fra1`), next to the Neon project in `aws-eu-central-1`. If the database
    moves, change that too: most pages make several queries, so distance adds up.
-4. **Add the domain** under Settings > Domains. Invite links use it
+4. **Set up email.** Verify your domain at [resend.com](https://resend.com/domains),
+   then set `RESEND_API_KEY` and `EMAIL_FROM` for Production. Keep click tracking
+   off: it would route password reset links through a third party.
+5. **Add the domain** under Settings > Domains. Invite links use it
    automatically, through `VERCEL_PROJECT_PRODUCTION_URL`.
 
 Production builds apply pending migrations before building, so commit the output
@@ -90,8 +93,10 @@ observations of the same point return exactly one distinct value.
 ## Accounts and abuse
 
 - **Signup is invite-only.** An invite works once, for 14 days, and only for the
-  email it was made for, if any. Emails aren't verified yet: do that, and add a
-  CAPTCHA, before opening signup to everyone.
+  email it was made for, if any. Add a CAPTCHA before opening signup to everyone.
+- **Unconfirmed emails** can't be searched for. The account works otherwise.
+- **Emailed links** work once and are stored only as hashes. Resetting a password
+  ends every session.
 - **Accepting an invite takes a click**, never just opening the link, because it
   shares your location.
 - **Pages and actions check sessions with `src/lib/session.ts`**, not `auth()`.
@@ -145,6 +150,5 @@ observations of the same point return exactly one distinct value.
 
 ## Not in this MVP
 
-Real email delivery (invite emails are only logged in development), avatar
-uploads, OAuth providers, realtime sockets, group chat, email verification, and
-password reset.
+Sending invites by email (they are only logged in development), avatar
+uploads, OAuth providers, realtime sockets, and group chat.

@@ -7,7 +7,15 @@ import { allowAttempt, clearAttempts } from "@/lib/rate-limit";
 import { getUserByEmail } from "@/lib/users";
 import { signInSchema } from "@/lib/validation";
 
-export const PUBLIC_PATHS = ["/login", "/signup", "/invite", "/welcome"];
+export const PUBLIC_PATHS = [
+  "/login",
+  "/signup",
+  "/invite",
+  "/welcome",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+];
 
 function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some(

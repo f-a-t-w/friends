@@ -10,6 +10,10 @@
 import { execSync } from "node:child_process";
 
 const required = ["DATABASE_URL", "AUTH_SECRET", "LOCATION_SALT"];
+// Previews work without these; they just can't send email.
+if (process.env.VERCEL_ENV === "production") {
+  required.push("RESEND_API_KEY", "EMAIL_FROM");
+}
 const missing = required.filter((name) => !process.env[name]);
 if (missing.length > 0) {
   console.error(

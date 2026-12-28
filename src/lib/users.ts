@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, notExists, or, sql } from "drizzle-orm";
+import { and, eq, isNotNull, notExists, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { blocks, users } from "@/db/schema";
 
@@ -34,6 +34,15 @@ export async function getUserById(id: string) {
   return db.query.users.findFirst({ where: eq(users.id, id) });
 }
 
+export async function isEmailVerified(id: string): Promise<boolean> {
+  const rows = await db
+    .select({ emailVerifiedAt: users.emailVerifiedAt })
+    .from(users)
+    .where(eq(users.id, id))
+    .limit(1);
+  return rows[0]?.emailVerifiedAt != null;
+}
+
 export async function getPublicUserById(
   id: string,
 ): Promise<PublicUser | undefined> {
@@ -64,9 +73,10 @@ export async function isUsernameTaken(username: string, exceptUserId?: string) {
 }
 
 /**
- * Finds users by exact email or by username/display-name prefix. Email is
+ * Finds users by exact, confirmed email or by username/display-name prefix. Email is
  * matched exactly only — a substring search would turn this into an address
- * harvester. Leaves out anyone who blocked the viewer or was blocked by them.
+ * harvester. An unconfirmed email doesn't count, or signing up with somebody
+ * else's would catch the friend requests meant for them. Leaves out anyone who blocked the viewer or was blocked by them.
  */
 export async function searchUsers(
   viewerId: string,
@@ -84,7 +94,7 @@ export async function searchUsers(
     .where(
       and(
         or(
-          eq(users.email, q),
+          and(eq(users.email, q), isNotNull(users.emailVerifiedAt)),
           sql`lower(${users.username}) like ${prefix}`,
           sql`lower(${users.displayName}) like ${prefix}`,
         ),

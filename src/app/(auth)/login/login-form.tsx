@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
@@ -87,6 +88,12 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
         {pending && <Spinner />}
         Sign in
       </Button>
+      <Link
+        href="/forgot-password"
+        className="-my-1 self-center py-1 text-base text-muted underline underline-offset-4 hover:text-foreground"
+      >
+        Forgot your password?
+      </Link>
     </form>
   );
 }

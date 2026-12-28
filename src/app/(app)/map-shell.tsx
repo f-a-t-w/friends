@@ -55,6 +55,7 @@ type Props = {
   initialMarkers: FriendMarker[];
   myLocation: Coordinates | null;
   hasFriends: boolean;
+  emailVerified: boolean;
   children: ReactNode;
 };
 
@@ -68,6 +69,7 @@ export function MapShell({
   initialMarkers,
   myLocation,
   hasFriends,
+  emailVerified,
   children,
 }: Props) {
   const pathname = usePathname();
@@ -261,6 +263,7 @@ export function MapShell({
               hasLocation={myLocation !== null}
               hasFriends={hasFriends}
               hasMarkers={markers.length > 0}
+              emailVerified={emailVerified}
             />
           </>
         )}
@@ -284,10 +287,12 @@ function NextStep({
   hasLocation,
   hasFriends,
   hasMarkers,
+  emailVerified,
 }: {
   hasLocation: boolean;
   hasFriends: boolean;
   hasMarkers: boolean;
+  emailVerified: boolean;
 }) {
   const steps = [
     !hasFriends
@@ -303,6 +308,11 @@ function NextStep({
       text: "You're not on your friends' maps.",
       href: "/settings#location",
       action: "Set your location",
+    },
+    !emailVerified && {
+      text: "Friends can't find you by email until you confirm it.",
+      href: "/settings#account",
+      action: "Confirm your email",
     },
   ].filter((step) => step !== false);
   if (steps.length === 0) return null;

@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import {
   blockUser,
   cancelRequest,
@@ -17,6 +16,7 @@ import {
   inviteUrl,
   revokeInvite,
 } from "@/lib/invites";
+import { appOrigin } from "@/lib/origin";
 import { allowAttempt } from "@/lib/rate-limit";
 import { requireUserId } from "@/lib/session";
 import { getUserById, type PublicUser, searchUsers } from "@/lib/users";
@@ -100,22 +100,6 @@ export async function unblockUserAction(otherId: string) {
   return { ok: true };
 }
 
-async function currentOrigin(): Promise<string> {
-  // In production, always link to the real domain, even when the inviter is on
-  // one of the deployment's *.vercel.app addresses.
-  if (
-    process.env.VERCEL_ENV === "production" &&
-    process.env.VERCEL_PROJECT_PRODUCTION_URL
-  ) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  }
-
-  const headerList = await headers();
-  const host = headerList.get("host") ?? "localhost:3000";
-  const proto = headerList.get("x-forwarded-proto") ?? "http";
-  return `${proto}://${host}`;
-}
-
 export type InviteResult =
   | { ok: false; error: string }
   | { ok: true; url: string; email?: string; code: string };
@@ -142,7 +126,7 @@ export async function createInviteAction(
   }
 
   const invite = await createInvite(userId, email);
-  const url = inviteUrl(invite.code, await currentOrigin());
+  const url = inviteUrl(invite.code, await appOrigin());
 
   if (email) {
     const me = await getUserById(userId);

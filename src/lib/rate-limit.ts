@@ -16,6 +16,10 @@ const LIMITS = {
   loginEmail: { max: 100, windowMs: HOUR },
   signupIp: { max: 20, windowMs: HOUR },
   passwordChange: { max: 10, windowMs: 15 * MINUTE },
+  resetIp: { max: 10, windowMs: HOUR },
+  // Low, so nobody can flood someone else's inbox.
+  resetEmail: { max: 3, windowMs: HOUR },
+  verifyEmail: { max: 5, windowMs: HOUR },
   search: { max: 60, windowMs: MINUTE },
   friendRequest: { max: 30, windowMs: HOUR },
   invite: { max: 20, windowMs: 24 * HOUR },

@@ -62,7 +62,10 @@ export default async function SettingsPage({
           bio={user.bio}
         />
 
-        <AccountSection email={user.email} />
+        <AccountSection
+          email={user.email}
+          emailVerified={user.emailVerifiedAt !== null}
+        />
       </div>
       <SignOut />
     </>

@@ -8,9 +8,45 @@ import {
   type ActionResult,
   changePasswordAction,
   deleteAccountAction,
+  resendVerificationAction,
 } from "./actions";
 
-export function AccountSection({ email }: { email: string }) {
+function ConfirmEmail({ email }: { email: string }) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [sending, startSending] = useTransition();
+
+  return (
+    <div className="flex flex-col items-start gap-2 rounded-lg bg-accent-soft p-3.5">
+      <p className="[overflow-wrap:anywhere]">
+        Confirm your email so friends can find you by it. We sent a link to{" "}
+        {email}.
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={sending}
+        onClick={() =>
+          startSending(async () => {
+            const result = await resendVerificationAction().catch(() => null);
+            setMessage(result?.message ?? "Couldn't send it. Try again later.");
+          })
+        }
+      >
+        {sending && <Spinner />}
+        Send a new link
+      </Button>
+      {message && <output className="text-[15px]">{message}</output>}
+    </div>
+  );
+}
+
+export function AccountSection({
+  email,
+  emailVerified,
+}: {
+  email: string;
+  emailVerified: boolean;
+}) {
   const [state, formAction, pending] = useActionState<ActionResult, FormData>(
     async (previous, formData) => {
       const result = await changePasswordAction(previous, formData);
@@ -32,6 +68,7 @@ export function AccountSection({ email }: { email: string }) {
   return (
     <Section id="account" title="Account" description={email}>
       <div className="flex flex-col gap-6">
+        {!emailVerified && <ConfirmEmail email={email} />}
         <form action={formAction} className="flex flex-col gap-4">
           <div className="grid gap-4">
             <Field

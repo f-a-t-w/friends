@@ -9,12 +9,12 @@ export const metadata = { title: "Sign in · friends" };
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string }>;
+  searchParams: Promise<{ callbackUrl?: string; reset?: string }>;
 }) {
   if (await getSession()) redirect("/");
 
   // Auth.js's proxy redirect uses ?callbackUrl=<absolute url>.
-  const { callbackUrl } = await searchParams;
+  const { callbackUrl, reset } = await searchParams;
 
   return (
     <div className="flex flex-col gap-6">
@@ -24,6 +24,11 @@ export default async function LoginPage({
       </div>
 
       <Card className="p-6">
+        {reset && (
+          <output className="block mb-4 rounded-lg bg-accent-soft px-3.5 py-2.5 text-foreground">
+            Password changed. Sign in with the new one.
+          </output>
+        )}
         <LoginForm callbackUrl={callbackUrl} />
       </Card>
 

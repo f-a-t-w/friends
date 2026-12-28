@@ -207,6 +207,7 @@ async function main() {
     .insert(users)
     .values({
       email: DEMO_EMAIL,
+      emailVerifiedAt: new Date(),
       username: "demo",
       displayName: "Demo Explorer",
       passwordHash,
@@ -239,6 +240,7 @@ async function main() {
       .insert(users)
       .values({
         email: `${username}@example.com`,
+        emailVerifiedAt: new Date(),
         username,
         displayName,
         passwordHash,

@@ -6,6 +6,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { AVATAR_ICON_NAMES, generateAvatarSeed, leafColor } from "@/lib/avatar";
+import { sendVerificationEmail } from "@/lib/email";
+import { discardEmailTokens } from "@/lib/email-tokens";
 import { searchCities } from "@/lib/geo/cities";
 import { clearMyLocation, setSharing, setUserLocation } from "@/lib/locations";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -185,12 +187,36 @@ export async function changePasswordAction(
       sessionVersion: sql`${users.sessionVersion} + 1`,
     })
     .where(eq(users.id, userId));
+  // Whoever knew the old password may have asked for a reset link as well.
+  await discardEmailTokens(db, "reset-password", userId);
   await clearAttempts(["passwordChange", userId]);
 
   return {
     ok: true,
     message: "Password changed. Other devices were signed out.",
   };
+}
+
+export async function resendVerificationAction(): Promise<{
+  ok: boolean;
+  message: string;
+}> {
+  const userId = await requireUserId();
+  const user = await getUserById(userId);
+  if (!user) return { ok: false, message: "Account not found." };
+  if (user.emailVerifiedAt) {
+    return { ok: true, message: "Your email is already confirmed." };
+  }
+  if (!(await allowAttempt("verifyEmail", userId))) {
+    return { ok: false, message: "Too many emails. Try again in an hour." };
+  }
+  try {
+    await sendVerificationEmail(user);
+  } catch (error) {
+    console.error("[email] verification not sent:", error);
+    return { ok: false, message: "Couldn't send it. Try again later." };
+  }
+  return { ok: true, message: "Sent. Check your spam folder too." };
 }
 
 export async function deleteAccountAction(): Promise<void> {
