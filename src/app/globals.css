@@ -121,8 +121,9 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-html,
-body {
+/* Only html gets a fixed height. body has a minimum instead (min-h-full in the root
+   layout), so pages taller than the screen grow it and scroll. */
+html {
   height: 100%;
 }
 
