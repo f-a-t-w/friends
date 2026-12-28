@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import { verifyPassword } from "@/lib/password";
+import { clientIp } from "@/lib/client-ip";
+import { verifyNoPassword, verifyPassword } from "@/lib/password";
+import { allowAttempt, clearAttempts } from "@/lib/rate-limit";
 import { getUserByEmail } from "@/lib/users";
 import { signInSchema } from "@/lib/validation";
 
@@ -11,6 +13,11 @@ function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some(
     (p) => pathname === p || pathname.startsWith(`${p}/`),
   );
+}
+
+/** `code` reaches the login form as `result.code`. */
+class RateLimited extends CredentialsSignin {
+  code = "rate_limited";
 }
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -26,18 +33,30 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         const parsed = signInSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
-        const user = await getUserByEmail(parsed.data.email);
-        if (!user) return null;
+        const { email, password } = parsed.data;
+        const ip = clientIp(request.headers);
+        // In this order, so that a caller stopped by the first two can't go on
+        // using up the limit the account's owner depends on.
+        const allowed =
+          (await allowAttempt("loginIp", ip)) &&
+          (await allowAttempt("loginIpEmail", `${ip} ${email}`)) &&
+          (await allowAttempt("loginEmail", email));
+        if (!allowed) throw new RateLimited();
 
-        const ok = await verifyPassword(
-          parsed.data.password,
-          user.passwordHash,
+        const user = await getUserByEmail(email);
+        const ok = user
+          ? await verifyPassword(password, user.passwordHash)
+          : await verifyNoPassword(password);
+        if (!user || !ok) return null;
+
+        await clearAttempts(
+          ["loginIpEmail", `${ip} ${email}`],
+          ["loginEmail", email],
         );
-        if (!ok) return null;
 
         return {
           id: user.id,
@@ -45,6 +64,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           name: user.displayName,
           username: user.username,
           avatarSeed: user.avatarSeed,
+          sessionVersion: user.sessionVersion,
         };
       },
     }),
@@ -56,6 +76,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.id = user.id as string;
         token.username = user.username ?? "";
         token.avatarSeed = user.avatarSeed ?? "";
+        // Only ever set here. `update` below carries data from the browser, so
+        // it must never be able to change this or the id.
+        token.sessionVersion = user.sessionVersion ?? 0;
       }
       // Lets the settings page push profile edits into the existing token via
       // useSession().update() instead of forcing a re-login.
@@ -70,10 +93,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       session.user.id = token.id;
       session.user.username = token.username;
       session.user.avatarSeed = token.avatarSeed;
+      session.user.sessionVersion = token.sessionVersion;
       return session;
     },
     // Used by proxy.ts. Purely a UX-level redirect — every server action and
-    // query re-checks auth() independently.
+    // query re-checks the session itself.
     authorized({ auth: session, request }) {
       if (isPublicPath(request.nextUrl.pathname)) return true;
       if (session?.user) return true;

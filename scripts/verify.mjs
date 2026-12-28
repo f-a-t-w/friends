@@ -8,6 +8,7 @@
  * Set BASE_URL to check a server other than http://localhost:3000, and
  * CHROME_PATH if Chrome isn't at /usr/bin/google-chrome.
  */
+import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
@@ -185,14 +186,15 @@ const stamp = Date.now();
 const otherEmail = `verify${stamp}@example.com`;
 const otherName = `Verify ${stamp}`;
 
-await other.page.goto(`${BASE}/signup`, { waitUntil: "networkidle" });
-await other.page.fill("input[name=displayName]", otherName);
-await other.page.fill("input[name=username]", `verify${stamp}`);
-await other.page.fill("input[name=email]", otherEmail);
-await other.page.fill("input[name=password]", "verify12345");
-await other.page.click("button[type=submit]");
-await other.page.waitForURL(/\/settings/, { timeout: 40000 });
-check("new account signs up and is taken to settings", true);
+// Signing up takes an invite, which would connect the two already. The guest
+// further down covers that; this one starts out as a stranger.
+const created = execFileSync(
+  "npm",
+  ["run", "-s", "create-user", "--", otherEmail, `verify${stamp}`, otherName],
+  { encoding: "utf8" },
+);
+await signIn(other.page, otherEmail, created.match(/Password: (\S+)/)[1]);
+check("new account signs in", true);
 
 // --------------------------------------------------- friend request round trip
 await other.page.goto(`${BASE}/friends`, { waitUntil: "networkidle" });

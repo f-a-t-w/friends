@@ -1,8 +1,8 @@
 import "server-only";
 
-import { eq, or, sql } from "drizzle-orm";
+import { and, eq, notExists, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { blocks, users } from "@/db/schema";
 
 /** Public-safe user fields. Never widen this to include the password hash. */
 export const publicUserColumns = {
@@ -66,24 +66,45 @@ export async function isUsernameTaken(username: string, exceptUserId?: string) {
 /**
  * Finds users by exact email or by username/display-name prefix. Email is
  * matched exactly only — a substring search would turn this into an address
- * harvester.
+ * harvester. Leaves out anyone who blocked the viewer or was blocked by them.
  */
 export async function searchUsers(
+  viewerId: string,
   query: string,
   limit = 20,
 ): Promise<PublicUser[]> {
   const q = query.trim().toLowerCase();
   if (q.length < 2) return [];
 
-  const prefix = `${q.replace(/[%_\\]/g, "")}%`;
+  // Escaped, so that "%%" matches nobody rather than everybody.
+  const prefix = `${q.replace(/[%_\\]/g, "\\$&")}%`;
   return db
     .select(publicUserColumns)
     .from(users)
     .where(
-      or(
-        eq(users.email, q),
-        sql`lower(${users.username}) like ${prefix}`,
-        sql`lower(${users.displayName}) like ${prefix}`,
+      and(
+        or(
+          eq(users.email, q),
+          sql`lower(${users.username}) like ${prefix}`,
+          sql`lower(${users.displayName}) like ${prefix}`,
+        ),
+        notExists(
+          db
+            .select({ id: blocks.blockerId })
+            .from(blocks)
+            .where(
+              or(
+                and(
+                  eq(blocks.blockerId, users.id),
+                  eq(blocks.blockedId, viewerId),
+                ),
+                and(
+                  eq(blocks.blockerId, viewerId),
+                  eq(blocks.blockedId, users.id),
+                ),
+              ),
+            ),
+        ),
       ),
     )
     .limit(limit);

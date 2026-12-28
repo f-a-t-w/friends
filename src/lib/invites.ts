@@ -1,10 +1,21 @@
 import "server-only";
 
 import { randomBytes } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { friendships, type Invite, invites, users } from "@/db/schema";
+import { and, desc, eq, gt, isNull, ne, or } from "drizzle-orm";
+import { db, type Executor } from "@/db";
+import { invites, users } from "@/db/schema";
+import { connect, isBlockedBetween } from "@/lib/friends";
 import { publicUserColumns } from "@/lib/users";
+
+const INVITE_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Unused, not revoked and not expired. */
+function isOpen() {
+  return and(
+    eq(invites.status, "pending"),
+    gt(invites.createdAt, new Date(Date.now() - INVITE_LIFETIME_MS)),
+  );
+}
 
 /** URL-safe, unambiguous, ~48 bits of entropy. */
 function generateCode(): string {
@@ -23,23 +34,17 @@ export async function createInvite(inviterId: string, email?: string) {
   return invite;
 }
 
-export async function getInviteByCode(code: string) {
-  return db.query.invites.findFirst({
-    where: eq(invites.code, code.trim().toLowerCase()),
-  });
-}
-
-export async function getInviteWithInviter(code: string) {
+/** An invite that can still be used, with who sent it. */
+export async function getOpenInvite(code: string) {
   const rows = await db
     .select({
-      id: invites.id,
       code: invites.code,
-      status: invites.status,
+      email: invites.email,
       inviter: publicUserColumns,
     })
     .from(invites)
     .innerJoin(users, eq(users.id, invites.inviterId))
-    .where(eq(invites.code, code.trim().toLowerCase()))
+    .where(and(eq(invites.code, code.trim().toLowerCase()), isOpen()))
     .limit(1);
   return rows[0];
 }
@@ -48,7 +53,7 @@ export async function listInvites(inviterId: string) {
   return db
     .select()
     .from(invites)
-    .where(and(eq(invites.inviterId, inviterId), eq(invites.status, "pending")))
+    .where(and(eq(invites.inviterId, inviterId), isOpen()))
     .orderBy(desc(invites.createdAt));
 }
 
@@ -56,35 +61,53 @@ export async function revokeInvite(inviterId: string, inviteId: string) {
   await db
     .update(invites)
     .set({ status: "revoked" })
-    .where(and(eq(invites.id, inviteId), eq(invites.inviterId, inviterId)));
+    .where(
+      and(
+        eq(invites.id, inviteId),
+        eq(invites.inviterId, inviterId),
+        eq(invites.status, "pending"),
+      ),
+    );
 }
 
 /**
- * Marks an invite used and connects inviter and new user immediately — the
- * invite itself is the consent, so there's no second request to accept.
+ * Uses up an invite and connects the two people. Call it in a transaction, and
+ * only once the invited person has agreed: the invite is the inviter's consent,
+ * not theirs. Returns false, changing nothing, if the invite isn't theirs to use.
  */
-export async function acceptInviteForNewUser(
-  invite: Invite,
-  newUserId: string,
-) {
-  await db
+export async function redeemInvite(
+  tx: Executor,
+  code: string,
+  user: { id: string; email: string },
+): Promise<boolean> {
+  const mine = and(
+    eq(invites.code, code.trim().toLowerCase()),
+    isOpen(),
+    ne(invites.inviterId, user.id),
+    or(isNull(invites.email), eq(invites.email, user.email)),
+  );
+  const [invite] = await tx
+    .select({ inviterId: invites.inviterId })
+    .from(invites)
+    .where(mine)
+    .limit(1);
+  if (!invite) return false;
+  if (await isBlockedBetween(invite.inviterId, user.id, tx)) return false;
+
+  // Checks everything again, so two people using it at once can't both succeed.
+  const claimed = await tx
     .update(invites)
     .set({
       status: "accepted",
       acceptedAt: new Date(),
-      acceptedByUserId: newUserId,
+      acceptedByUserId: user.id,
     })
-    .where(eq(invites.id, invite.id));
+    .where(mine)
+    .returning({ id: invites.id });
+  if (claimed.length === 0) return false;
 
-  await db
-    .insert(friendships)
-    .values({
-      requesterId: invite.inviterId,
-      addresseeId: newUserId,
-      status: "accepted",
-      respondedAt: new Date(),
-    })
-    .onConflictDoNothing();
+  await connect(tx, invite.inviterId, user.id);
+  return true;
 }
 
 export function inviteUrl(code: string, origin: string) {

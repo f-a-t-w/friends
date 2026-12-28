@@ -1,6 +1,6 @@
 "use client";
 
-import { signOut } from "next-auth/react";
+import { signIn, signOut } from "next-auth/react";
 import { useActionState, useState, useTransition } from "react";
 import { Button, Field, Spinner } from "@/components/ui/controls";
 import { Section } from "@/components/ui/section";
@@ -12,7 +12,18 @@ import {
 
 export function AccountSection({ email }: { email: string }) {
   const [state, formAction, pending] = useActionState<ActionResult, FormData>(
-    changePasswordAction,
+    async (previous, formData) => {
+      const result = await changePasswordAction(previous, formData);
+      if (!result.ok) return result;
+      // The change signed out every session, this one included.
+      const signedIn = await signIn("credentials", {
+        email,
+        password: String(formData.get("newPassword")),
+        redirect: false,
+      }).catch(() => null);
+      if (!signedIn || signedIn.error) window.location.assign("/login");
+      return result;
+    },
     {},
   );
   const [confirming, setConfirming] = useState(false);

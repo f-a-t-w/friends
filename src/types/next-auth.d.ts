@@ -6,12 +6,14 @@ declare module "next-auth" {
       id: string;
       username: string;
       avatarSeed: string;
+      sessionVersion: number;
     } & DefaultSession["user"];
   }
 
   interface User {
     username?: string;
     avatarSeed?: string;
+    sessionVersion?: number;
   }
 }
 
@@ -23,5 +25,6 @@ declare module "@auth/core/jwt" {
     id: string;
     username: string;
     avatarSeed: string;
+    sessionVersion: number;
   }
 }

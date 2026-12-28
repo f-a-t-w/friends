@@ -1,8 +1,11 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   doublePrecision,
   index,
+  integer,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -33,6 +36,9 @@ export const users = pgTable(
     // The icon the user chose for their marker. Null shows their initials.
     avatarIcon: text("avatar_icon"),
     bio: text("bio"),
+    // Copied into the session token at sign-in. Raising it signs out every
+    // session the account has.
+    sessionVersion: integer("session_version").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -61,7 +67,7 @@ export const userLocations = pgTable("user_locations", {
   updatedAt: instant("updated_at").notNull().defaultNow(),
 });
 
-export type FriendshipStatus = "pending" | "accepted" | "declined" | "blocked";
+export type FriendshipStatus = "pending" | "accepted" | "declined";
 
 export const friendships = pgTable(
   "friendships",
@@ -81,12 +87,47 @@ export const friendships = pgTable(
     respondedAt: instant("responded_at"),
   },
   (t) => [
-    // One row per ordered pair. The query layer checks both directions before
-    // inserting, so a reciprocal request is folded into the existing row.
-    uniqueIndex("friendships_pair_idx").on(t.requesterId, t.addresseeId),
+    // One row per pair of people, whichever of them asked.
+    uniqueIndex("friendships_pair_idx").on(
+      sql`least(${t.requesterId}, ${t.addresseeId})`,
+      sql`greatest(${t.requesterId}, ${t.addresseeId})`,
+    ),
     index("friendships_addressee_idx").on(t.addresseeId, t.status),
     index("friendships_requester_idx").on(t.requesterId, t.status),
   ],
+);
+
+/**
+ * Kept apart from friendships because each side can block the other
+ * independently. Blocking deletes the friendship.
+ */
+export const blocks = pgTable(
+  "blocks",
+  {
+    blockerId: text("blocker_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedId: text("blocked_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerId, t.blockedId] }),
+    index("blocks_blocked_idx").on(t.blockedId),
+  ],
+);
+
+/** Attempt counters for `src/lib/rate-limit.ts`. */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    // A hash, so that no email or IP address is stored.
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    resetAt: instant("reset_at").notNull(),
+  },
+  (t) => [index("rate_limits_reset_idx").on(t.resetAt)],
 );
 
 export type InviteStatus = "pending" | "accepted" | "revoked";

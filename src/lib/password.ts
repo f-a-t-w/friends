@@ -11,6 +11,15 @@ const scrypt = promisify(scryptCb) as (
 
 const KEY_LENGTH = 64;
 
+/**
+ * Takes as long as checking a real password. For sign-ins to accounts that don't
+ * exist, so that response times don't reveal which ones do.
+ */
+export async function verifyNoPassword(password: string): Promise<false> {
+  await scrypt(password, randomBytes(16), KEY_LENGTH);
+  return false;
+}
+
 /** Returns "scrypt:<saltHex>:<keyHex>". */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

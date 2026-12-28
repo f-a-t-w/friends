@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
@@ -9,6 +9,7 @@ import { AVATAR_ICON_NAMES, generateAvatarSeed, leafColor } from "@/lib/avatar";
 import { searchCities } from "@/lib/geo/cities";
 import { clearMyLocation, setSharing, setUserLocation } from "@/lib/locations";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { allowAttempt, clearAttempts } from "@/lib/rate-limit";
 import { requireUserId } from "@/lib/session";
 import { getUserById, isUsernameTaken } from "@/lib/users";
 import {
@@ -140,10 +141,14 @@ export async function searchCitiesAction(query: string) {
 }
 
 const passwordChangeSchema = z.object({
-  currentPassword: z.string().min(1),
+  currentPassword: z.string().min(1).max(200),
   newPassword: passwordSchema,
 });
 
+/**
+ * Signs out every session, including the one making the change. The form signs
+ * straight back in with the new password.
+ */
 export async function changePasswordAction(
   _prev: ActionResult,
   formData: FormData,
@@ -155,6 +160,12 @@ export async function changePasswordAction(
     newPassword: formData.get("newPassword"),
   });
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+
+  if (!(await allowAttempt("passwordChange", userId))) {
+    return {
+      errors: { currentPassword: "Too many tries. Wait 15 minutes." },
+    };
+  }
 
   const user = await getUserById(userId);
   if (!user) return { errors: { form: "Account not found." } };
@@ -169,10 +180,17 @@ export async function changePasswordAction(
 
   await db
     .update(users)
-    .set({ passwordHash: await hashPassword(parsed.data.newPassword) })
+    .set({
+      passwordHash: await hashPassword(parsed.data.newPassword),
+      sessionVersion: sql`${users.sessionVersion} + 1`,
+    })
     .where(eq(users.id, userId));
+  await clearAttempts(["passwordChange", userId]);
 
-  return { ok: true, message: "Password changed." };
+  return {
+    ok: true,
+    message: "Password changed. Other devices were signed out.",
+  };
 }
 
 export async function deleteAccountAction(): Promise<void> {

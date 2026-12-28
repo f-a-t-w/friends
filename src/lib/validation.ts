@@ -28,7 +28,7 @@ export const bioSchema = z.string().trim().max(200).optional();
 
 export const signInSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1),
+  password: z.string().min(1).max(200),
 });
 
 export const signUpSchema = z.object({
@@ -36,7 +36,7 @@ export const signUpSchema = z.object({
   username: usernameSchema,
   displayName: displayNameSchema,
   password: passwordSchema,
-  inviteCode: z.string().trim().max(64).optional(),
+  inviteCode: z.string().trim().max(64),
 });
 
 export const coordinateSchema = z.object({

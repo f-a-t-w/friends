@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import {
+  blockUser,
   cancelRequest,
   connectionState,
   removeFriend,
   respondToRequest,
   sendFriendRequest,
+  unblockUser,
 } from "@/lib/friends";
 import {
   createInvite,
@@ -15,6 +17,7 @@ import {
   inviteUrl,
   revokeInvite,
 } from "@/lib/invites";
+import { allowAttempt } from "@/lib/rate-limit";
 import { requireUserId } from "@/lib/session";
 import { getUserById, type PublicUser, searchUsers } from "@/lib/users";
 import { emailSchema } from "@/lib/validation";
@@ -27,7 +30,10 @@ export async function searchUsersAction(
   query: string,
 ): Promise<SearchResult[]> {
   const userId = await requireUserId();
-  const found = await searchUsers(query);
+  if (!(await allowAttempt("search", userId))) {
+    throw new Error("Too many searches");
+  }
+  const found = await searchUsers(userId, query);
 
   return Promise.all(
     found.map(async (user) => ({
@@ -39,6 +45,12 @@ export async function searchUsersAction(
 
 export async function sendRequestAction(targetId: string) {
   const userId = await requireUserId();
+  if (!(await allowAttempt("friendRequest", userId))) {
+    return {
+      ok: false as const,
+      message: "That's a lot of requests. Try again in an hour.",
+    };
+  }
   const result = await sendFriendRequest(userId, targetId);
   revalidatePath("/friends");
   revalidatePath("/");
@@ -50,6 +62,8 @@ export async function respondAction(
   response: "accepted" | "declined",
 ) {
   const userId = await requireUserId();
+  // The types are only a promise: anything can be posted here.
+  if (response !== "accepted" && response !== "declined") return { ok: false };
   const ok = await respondToRequest(userId, friendshipId, response);
   revalidatePath("/friends");
   revalidatePath("/");
@@ -68,6 +82,21 @@ export async function removeFriendAction(otherId: string) {
   await removeFriend(userId, otherId);
   revalidatePath("/friends");
   revalidatePath("/");
+  return { ok: true };
+}
+
+export async function blockUserAction(otherId: string) {
+  const userId = await requireUserId();
+  await blockUser(userId, otherId);
+  revalidatePath("/friends");
+  revalidatePath("/");
+  return { ok: true };
+}
+
+export async function unblockUserAction(otherId: string) {
+  const userId = await requireUserId();
+  await unblockUser(userId, otherId);
+  revalidatePath("/friends");
   return { ok: true };
 }
 
@@ -103,6 +132,13 @@ export async function createInviteAction(
       return { ok: false, error: "That doesn't look like an email." };
     }
     email = parsed.data;
+  }
+
+  if (!(await allowAttempt("invite", userId))) {
+    return {
+      ok: false,
+      error: "You've made a lot of invites today. Try again tomorrow.",
+    };
   }
 
   const invite = await createInvite(userId, email);

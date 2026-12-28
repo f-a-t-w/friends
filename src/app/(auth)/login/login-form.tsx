@@ -45,7 +45,11 @@ export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
     });
 
     if (!result || result.error) {
-      setError("That email and password don't match an account.");
+      setError(
+        result?.code === "rate_limited"
+          ? "Too many tries. Wait 15 minutes, then try again."
+          : "That email and password don't match an account.",
+      );
       setPending(false);
       return;
     }

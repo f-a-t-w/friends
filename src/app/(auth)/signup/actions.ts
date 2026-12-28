@@ -1,11 +1,14 @@
 "use server";
 
+import { headers } from "next/headers";
 import { db } from "@/db";
+import { violatedUniqueIndex } from "@/db/errors";
 import { users } from "@/db/schema";
 import { generateAvatarSeed } from "@/lib/avatar";
-import { acceptInviteForNewUser, getInviteByCode } from "@/lib/invites";
+import { clientIp } from "@/lib/client-ip";
+import { getOpenInvite, redeemInvite } from "@/lib/invites";
 import { hashPassword } from "@/lib/password";
-import { isEmailTaken, isUsernameTaken } from "@/lib/users";
+import { allowAttempt } from "@/lib/rate-limit";
 import { fieldErrors, signUpSchema } from "@/lib/validation";
 
 export type SignUpState = {
@@ -14,6 +17,12 @@ export type SignUpState = {
   email?: string;
 };
 
+const INVALID_INVITE = "This invite has expired or was already used.";
+
+/** Thrown to undo the new account when its invite can't be used after all. */
+class InviteUnusable extends Error {}
+
+/** Accounts can only be created with an invite. */
 export async function signUpAction(
   _prev: SignUpState,
   formData: FormData,
@@ -23,35 +32,58 @@ export async function signUpAction(
     username: formData.get("username"),
     displayName: formData.get("displayName"),
     password: formData.get("password"),
-    inviteCode: formData.get("inviteCode") || undefined,
+    inviteCode: formData.get("inviteCode") ?? "",
   });
-
   if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+
+  if (!(await allowAttempt("signupIp", clientIp(await headers())))) {
+    return {
+      errors: { form: "Too many tries. Wait an hour, then try again." },
+    };
+  }
+
   const { email, username, displayName, password, inviteCode } = parsed.data;
 
-  if (await isEmailTaken(email)) {
-    return { errors: { email: "An account with this email already exists." } };
-  }
-  if (await isUsernameTaken(username)) {
-    return { errors: { username: "That username is taken." } };
+  // Before anything else, so that only people with an invite can find out which
+  // emails and usernames are taken.
+  const invite = await getOpenInvite(inviteCode);
+  if (!invite) return { errors: { form: INVALID_INVITE } };
+  if (invite.email && invite.email !== email) {
+    return {
+      errors: { email: "This invite was made for a different email address." },
+    };
   }
 
-  const [user] = await db
-    .insert(users)
-    .values({
-      email,
-      username,
-      displayName,
-      passwordHash: await hashPassword(password),
-      avatarSeed: generateAvatarSeed(),
-    })
-    .returning({ id: users.id });
-
-  // Signing up through an invite link connects the two accounts immediately.
-  if (inviteCode) {
-    const invite = await getInviteByCode(inviteCode);
-    if (invite?.status === "pending") {
-      await acceptInviteForNewUser(invite, user.id);
+  const passwordHash = await hashPassword(password);
+  try {
+    await db.transaction(async (tx) => {
+      const [user] = await tx
+        .insert(users)
+        .values({
+          email,
+          username,
+          displayName,
+          passwordHash,
+          avatarSeed: generateAvatarSeed(),
+        })
+        .returning({ id: users.id, email: users.email });
+      if (!(await redeemInvite(tx, inviteCode, user))) {
+        throw new InviteUnusable();
+      }
+    });
+  } catch (error) {
+    if (error instanceof InviteUnusable) {
+      return { errors: { form: INVALID_INVITE } };
+    }
+    switch (violatedUniqueIndex(error)) {
+      case "users_email_idx":
+        return {
+          errors: { email: "An account with this email already exists." },
+        };
+      case "users_username_idx":
+        return { errors: { username: "That username is taken." } };
+      default:
+        throw error;
     }
   }
 

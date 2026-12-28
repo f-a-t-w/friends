@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { conversations, messages, users } from "@/db/schema";
-import { areFriends, listFriends } from "@/lib/friends";
+import { areFriends, friendIds, listFriends } from "@/lib/friends";
 import { type PublicUser, publicUserColumns } from "@/lib/users";
 
 /** Pairs are stored in lexicographic order so a conversation is unique. */
@@ -84,7 +84,10 @@ export async function openConversation(
   };
 }
 
-/** Confirms the caller is a participant. Never trust a conversation id. */
+/**
+ * Confirms the caller is a participant and still a friend of the other person.
+ * Never trust a conversation id: it stays valid after a friendship ends.
+ */
 export async function assertParticipant(
   conversationId: string,
   userId: string,
@@ -96,7 +99,8 @@ export async function assertParticipant(
   if (conversation.userAId !== userId && conversation.userBId !== userId) {
     return null;
   }
-  return conversation;
+  const otherId = otherParticipant(conversation, userId);
+  return (await areFriends(userId, otherId)) ? conversation : null;
 }
 
 export function otherParticipant(
@@ -172,14 +176,18 @@ export async function markConversationRead(
     );
 }
 
+/** Counts only friends' messages: nobody else's conversation can be opened. */
 export async function countUnreadMessages(userId: string): Promise<number> {
+  const friends = await friendIds(userId);
+  if (friends.length === 0) return 0;
+
   const rows = await db
     .select({ count: sql<number>`count(*)` })
     .from(messages)
     .innerJoin(conversations, eq(conversations.id, messages.conversationId))
     .where(
       and(
-        ne(messages.senderId, userId),
+        inArray(messages.senderId, friends),
         isNull(messages.readAt),
         or(
           eq(conversations.userAId, userId),
@@ -201,12 +209,22 @@ export type ConversationSummary = {
 export async function listConversations(
   userId: string,
 ): Promise<ConversationSummary[]> {
-  const rows = await db
-    .select()
-    .from(conversations)
-    .where(
-      or(eq(conversations.userAId, userId), eq(conversations.userBId, userId)),
-    );
+  const [all, friends] = await Promise.all([
+    db
+      .select()
+      .from(conversations)
+      .where(
+        or(
+          eq(conversations.userAId, userId),
+          eq(conversations.userBId, userId),
+        ),
+      ),
+    friendIds(userId),
+  ]);
+  // Conversations with former friends are kept, but can't be opened.
+  const rows = all.filter((row) =>
+    friends.includes(otherParticipant(row, userId)),
+  );
   if (rows.length === 0) return [];
 
   const otherIds = rows.map((row) => otherParticipant(row, userId));

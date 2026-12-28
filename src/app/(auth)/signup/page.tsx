@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
 import { Wordmark } from "@/components/brand";
 import { Card } from "@/components/ui/controls";
+import { getOpenInvite } from "@/lib/invites";
+import { getSession } from "@/lib/session";
 import { SignUpForm } from "./signup-form";
 
 export const metadata = { title: "Create account · friends" };
@@ -10,12 +11,13 @@ export const metadata = { title: "Create account · friends" };
 export default async function SignUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ invite?: string }>;
+  searchParams: Promise<{ invite?: string | string[] }>;
 }) {
-  const session = await auth();
-  if (session?.user) redirect("/");
+  if (await getSession()) redirect("/");
 
-  const { invite } = await searchParams;
+  const { invite: code } = await searchParams;
+  const invite =
+    typeof code === "string" ? await getOpenInvite(code) : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -24,12 +26,20 @@ export default async function SignUpPage({
         <p className="text-base text-muted">
           {invite
             ? "Accept your invite and get on the map."
-            : "Create an account to see where everyone is."}
+            : "friends is invite-only."}
         </p>
       </div>
 
       <Card className="p-6">
-        <SignUpForm inviteCode={invite} />
+        {invite ? (
+          <SignUpForm inviteCode={invite.code} />
+        ) : (
+          <p className="text-center text-base text-muted">
+            {code
+              ? "This invite has expired or was already used. Ask your friend for a new link."
+              : "To join, ask someone who's already here for an invite link."}
+          </p>
+        )}
       </Card>
 
       <p className="text-center text-base text-muted">

@@ -6,7 +6,7 @@ import { useActionState, useEffect, useState } from "react";
 import { Button, Field, Spinner } from "@/components/ui/controls";
 import { type SignUpState, signUpAction } from "./actions";
 
-export function SignUpForm({ inviteCode }: { inviteCode?: string }) {
+export function SignUpForm({ inviteCode }: { inviteCode: string }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState<SignUpState, FormData>(
     signUpAction,
@@ -46,9 +46,7 @@ export function SignUpForm({ inviteCode }: { inviteCode?: string }) {
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
-      {inviteCode && (
-        <input type="hidden" name="inviteCode" value={inviteCode} />
-      )}
+      <input type="hidden" name="inviteCode" value={inviteCode} />
 
       <Field
         label="Name"

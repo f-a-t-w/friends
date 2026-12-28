@@ -17,6 +17,7 @@ import type { PublicUser } from "@/lib/users";
 import { useMapShell } from "../map-shell";
 import { PANEL_ICON_BUTTON, PanelHeader } from "../panel";
 import {
+  blockUserAction,
   cancelRequestAction,
   createInviteAction,
   removeFriendAction,
@@ -25,6 +26,7 @@ import {
   type SearchResult,
   searchUsersAction,
   sendRequestAction,
+  unblockUserAction,
 } from "./actions";
 
 type PendingRow = PublicUser & { friendshipId: string; createdAt: number };
@@ -39,10 +41,17 @@ type Props = {
   friends: PublicUser[];
   incoming: PendingRow[];
   outgoing: PendingRow[];
+  blocked: PublicUser[];
   invites: InviteRow[];
 };
 
-export function FriendsView({ friends, incoming, outgoing, invites }: Props) {
+export function FriendsView({
+  friends,
+  incoming,
+  outgoing,
+  blocked,
+  invites,
+}: Props) {
   const [inviting, setInviting] = useState(false);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -87,6 +96,7 @@ export function FriendsView({ friends, incoming, outgoing, invites }: Props) {
             <IncomingRequests rows={incoming} onNotice={setNotice} />
             <FriendList friends={friends} onNotice={setNotice} />
             <OutgoingRequests rows={outgoing} onNotice={setNotice} />
+            <BlockedPeople people={blocked} onNotice={setNotice} />
           </>
         )}
       </div>
@@ -168,25 +178,46 @@ function FriendList({
             <FriendRow
               friend={friend}
               action={
-                editing && (
+                editing &&
+                (confirming === friend.id ? (
+                  <>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          await removeFriendAction(friend.id);
+                          return `${friend.displayName} was removed.`;
+                        })
+                      }
+                    >
+                      Remove
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          await blockUserAction(friend.id);
+                          return `${friend.displayName} was removed and blocked.`;
+                        })
+                      }
+                    >
+                      Block
+                    </Button>
+                  </>
+                ) : (
                   <Button
                     variant="danger"
                     size="sm"
                     disabled={busy}
-                    onClick={() => {
-                      if (confirming !== friend.id) {
-                        setConfirming(friend.id);
-                        return;
-                      }
-                      run(async () => {
-                        await removeFriendAction(friend.id);
-                        return `${friend.displayName} was removed.`;
-                      });
-                    }}
+                    onClick={() => setConfirming(friend.id)}
                   >
-                    {confirming === friend.id ? "Remove for good" : "Remove"}
+                    Remove…
                   </Button>
-                )
+                ))
               }
             />
           </li>
@@ -281,7 +312,7 @@ function IncomingRequests({
                 detail={`@${row.username}, ${relativeTime(row.createdAt)}`}
               />
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="mt-2 grid grid-cols-3 gap-2">
               <Button
                 size="sm"
                 disabled={busy}
@@ -296,6 +327,19 @@ function IncomingRequests({
                 onClick={() => respond(row, "declined")}
               >
                 Decline
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await blockUserAction(row.id);
+                    return `${row.displayName} was blocked.`;
+                  })
+                }
+              >
+                Block
               </Button>
             </div>
           </li>
@@ -340,6 +384,43 @@ function OutgoingRequests({
               }
             >
               Cancel
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function BlockedPeople({
+  people,
+  onNotice,
+}: {
+  people: PublicUser[];
+  onNotice: (message: string | null) => void;
+}) {
+  const { busy, run } = useFriendAction(onNotice);
+  if (people.length === 0) return null;
+
+  return (
+    <section className="mt-4">
+      <ListHeading title="Blocked" />
+      <ul>
+        {people.map((person) => (
+          <li key={person.id} className="flex items-center gap-3 px-2.5 py-1.5">
+            <Person user={person} detail={`@${person.username}`} />
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await unblockUserAction(person.id);
+                  return `${person.displayName} was unblocked.`;
+                })
+              }
+            >
+              Unblock
             </Button>
           </li>
         ))}
@@ -556,8 +637,9 @@ function InviteView({
       />
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">
         <p className="text-muted">
-          Creates a link that connects you automatically when they sign up.
-          Share it anywhere: message, email, whatever you already use.
+          Creates a link that connects you once they accept. It works for one
+          person and lasts 14 days. Add their email and only an account with
+          that address can use it.
         </p>
 
         <form onSubmit={create} className="mt-4 flex flex-col gap-2">

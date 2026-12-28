@@ -1,8 +1,8 @@
 import "server-only";
 
 import { and, desc, eq, inArray, or } from "drizzle-orm";
-import { db } from "@/db";
-import { type Friendship, friendships, users } from "@/db/schema";
+import { db, type Executor } from "@/db";
+import { blocks, type Friendship, friendships, users } from "@/db/schema";
 import { type PublicUser, publicUserColumns } from "@/lib/users";
 
 export type ConnectionState =
@@ -13,17 +13,56 @@ export type ConnectionState =
   | { kind: "declined"; friendshipId: string }
   | { kind: "self" };
 
+/** How long someone who was declined has to wait before asking again. */
+const DECLINED_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** The pair, whichever of them asked. */
+function between(a: string, b: string) {
+  return or(
+    and(eq(friendships.requesterId, a), eq(friendships.addresseeId, b)),
+    and(eq(friendships.requesterId, b), eq(friendships.addresseeId, a)),
+  );
+}
+
 /** Finds the single row connecting two users, in whichever direction. */
 export async function friendshipBetween(
   a: string,
   b: string,
 ): Promise<Friendship | undefined> {
-  return db.query.friendships.findFirst({
-    where: or(
-      and(eq(friendships.requesterId, a), eq(friendships.addresseeId, b)),
-      and(eq(friendships.requesterId, b), eq(friendships.addresseeId, a)),
-    ),
-  });
+  return db.query.friendships.findFirst({ where: between(a, b) });
+}
+
+/** Whether either of them has blocked the other. */
+export async function isBlockedBetween(
+  a: string,
+  b: string,
+  tx: Executor = db,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ blockerId: blocks.blockerId })
+    .from(blocks)
+    .where(
+      or(
+        and(eq(blocks.blockerId, a), eq(blocks.blockedId, b)),
+        and(eq(blocks.blockerId, b), eq(blocks.blockedId, a)),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * Makes two people friends, whatever was between them before. Callers must have
+ * the consent of both.
+ */
+export async function connect(tx: Executor, fromId: string, toId: string) {
+  const accepted = { status: "accepted" as const, respondedAt: new Date() };
+  await tx
+    .insert(friendships)
+    .values({ requesterId: fromId, addresseeId: toId, ...accepted })
+    .onConflictDoNothing();
+  // For when there already was a row: an open or declined request.
+  await tx.update(friendships).set(accepted).where(between(fromId, toId));
 }
 
 export async function connectionState(
@@ -68,43 +107,61 @@ export async function sendFriendRequest(
     return { ok: false, message: "You can't add yourself." };
   }
 
-  const existing = await friendshipBetween(fromId, toId);
-
-  if (existing) {
-    if (existing.status === "accepted") {
-      return { ok: false, message: "You're already connected." };
-    }
-    if (existing.status === "blocked") {
-      return { ok: false, message: "That request can't be sent." };
-    }
-    if (existing.status === "pending") {
-      if (existing.requesterId === fromId) {
-        return { ok: false, message: "Request already sent." };
-      }
-      await db
-        .update(friendships)
-        .set({ status: "accepted", respondedAt: new Date() })
-        .where(eq(friendships.id, existing.id));
-      return { ok: true, state: "accepted" };
-    }
-    // Previously declined — let them try again by reopening the same row.
-    await db
-      .update(friendships)
-      .set({
-        status: "pending",
-        requesterId: fromId,
-        addresseeId: toId,
-        createdAt: new Date(),
-        respondedAt: null,
-      })
-      .where(eq(friendships.id, existing.id));
-    return { ok: true, state: "sent" };
+  if (await isBlockedBetween(fromId, toId)) {
+    return { ok: false, message: "That request can't be sent." };
   }
 
-  await db
-    .insert(friendships)
-    .values({ requesterId: fromId, addresseeId: toId, status: "pending" });
-  return { ok: true, state: "sent" };
+  const existing = await friendshipBetween(fromId, toId);
+
+  if (!existing) {
+    const created = await db
+      .insert(friendships)
+      .values({ requesterId: fromId, addresseeId: toId, status: "pending" })
+      .onConflictDoNothing()
+      .returning({ id: friendships.id });
+    return created.length > 0
+      ? { ok: true, state: "sent" }
+      : { ok: false, message: "They just sent you a request. Try again." };
+  }
+
+  if (existing.status === "accepted") {
+    return { ok: false, message: "You're already connected." };
+  }
+
+  if (existing.status === "pending") {
+    if (existing.requesterId === fromId) {
+      return { ok: false, message: "Request already sent." };
+    }
+    return (await respondToRequest(fromId, existing.id, "accepted"))
+      ? { ok: true, state: "accepted" }
+      : { ok: false, message: "That request is no longer open." };
+  }
+
+  // Declined. Whoever said no can still change their mind and ask, but the
+  // person they turned down has to wait.
+  const since = existing.respondedAt?.getTime() ?? 0;
+  if (
+    existing.requesterId === fromId &&
+    Date.now() - since < DECLINED_COOLDOWN_MS
+  ) {
+    return { ok: false, message: "You can't send them another request yet." };
+  }
+  const reopened = await db
+    .update(friendships)
+    .set({
+      status: "pending",
+      requesterId: fromId,
+      addresseeId: toId,
+      createdAt: new Date(),
+      respondedAt: null,
+    })
+    .where(
+      and(eq(friendships.id, existing.id), eq(friendships.status, "declined")),
+    )
+    .returning({ id: friendships.id });
+  return reopened.length > 0
+    ? { ok: true, state: "sent" }
+    : { ok: false, message: "That request can't be sent." };
 }
 
 /** Only the addressee of a pending request may accept or decline it. */
@@ -140,10 +197,44 @@ export async function cancelRequest(userId: string, friendshipId: string) {
     );
 }
 
+/**
+ * Ends a friendship. Leaves a declined request alone: deleting that would let
+ * the person who was turned down skip the wait and ask again.
+ */
 export async function removeFriend(userId: string, otherId: string) {
-  const row = await friendshipBetween(userId, otherId);
-  if (!row) return;
-  await db.delete(friendships).where(eq(friendships.id, row.id));
+  await db
+    .delete(friendships)
+    .where(and(between(userId, otherId), eq(friendships.status, "accepted")));
+}
+
+/**
+ * Ends any connection and stops the other person from making a new one, by
+ * request or by invite. They aren't told.
+ */
+export async function blockUser(userId: string, otherId: string) {
+  if (userId === otherId) return;
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(blocks)
+      .values({ blockerId: userId, blockedId: otherId })
+      .onConflictDoNothing();
+    await tx.delete(friendships).where(between(userId, otherId));
+  });
+}
+
+export async function unblockUser(userId: string, otherId: string) {
+  await db
+    .delete(blocks)
+    .where(and(eq(blocks.blockerId, userId), eq(blocks.blockedId, otherId)));
+}
+
+export async function listBlocked(userId: string): Promise<PublicUser[]> {
+  return db
+    .select(publicUserColumns)
+    .from(blocks)
+    .innerJoin(users, eq(users.id, blocks.blockedId))
+    .where(eq(blocks.blockerId, userId))
+    .orderBy(users.displayName);
 }
 
 export async function friendIds(userId: string): Promise<string[]> {

@@ -50,6 +50,15 @@ Production builds apply pending migrations before building, so commit the output
 of `npm run db:generate` with any schema change. The old version keeps serving
 until the build finishes, so migrations must not break it.
 
+Signing up takes an invite, so create the first account yourself, with
+`DATABASE_URL` pointing at production:
+
+```bash
+npm run create-user -- you@example.com yourname "Your Name"
+```
+
+It prints a password to sign in with. Change it in the app, then invite people.
+
 Preview builds don't migrate, because a preview sharing the production database
 would apply unmerged migrations to it. If you turn on a Neon branch per preview,
 set `MIGRATE_PREVIEWS=true` for the Preview environment.
@@ -78,6 +87,19 @@ This is the part of the codebase worth reading first — `src/lib/geo/fuzz.ts`.
 `npm test` covers the fuzzing guarantees directly, including that 500 repeat
 observations of the same point return exactly one distinct value.
 
+## Accounts and abuse
+
+- **Signup is invite-only.** An invite works once, for 14 days, and only for the
+  email it was made for, if any. Emails aren't verified yet: do that, and add a
+  CAPTCHA, before opening signup to everyone.
+- **Accepting an invite takes a click**, never just opening the link, because it
+  shares your location.
+- **Pages and actions check sessions with `src/lib/session.ts`**, not `auth()`.
+  Tokens outlive password changes and deleted accounts; the check there doesn't.
+- **Rate limits** are in `src/lib/rate-limit.ts`, counted in Postgres. When
+  self-hosting, the proxy in front must set `X-Forwarded-For`.
+- **Blocking** ends the friendship and prevents new requests and invites.
+
 ## Scripts
 
 | Command | What it does |
@@ -85,10 +107,11 @@ observations of the same point return exactly one distinct value.
 | `npm run dev` | Dev server |
 | `npm run build` | Production build |
 | `npm run vercel-build` | What Vercel runs: check env, migrate, build |
-| `npm test` | Location-fuzzing tests |
+| `npm test` | Unit tests |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | Biome |
 | `npm run db:generate` / `db:migrate` / `db:studio` | Drizzle |
+| `npm run create-user -- <email> <username> "<name>"` | Create an account without an invite |
 | `npm run seed` | Reset and reseed the demo world |
 | `node scripts/verify.mjs` | End-to-end browser checks against a running dev server |
 | `node scripts/build-geo.mjs` | Refresh the vendored Natural Earth data |
@@ -123,4 +146,5 @@ observations of the same point return exactly one distinct value.
 ## Not in this MVP
 
 Real email delivery (invite emails are only logged in development), avatar
-uploads, OAuth providers, realtime sockets, group chat, and rate limiting.
+uploads, OAuth providers, realtime sockets, group chat, email verification, and
+password reset.

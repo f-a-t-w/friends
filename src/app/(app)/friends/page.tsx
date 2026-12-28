@@ -1,4 +1,5 @@
 import {
+  listBlocked,
   listFriends,
   listIncomingRequests,
   listOutgoingRequests,
@@ -12,10 +13,11 @@ export const metadata = { title: "Friends" };
 export default async function FriendsPage() {
   const session = await requireSession();
 
-  const [friends, incoming, outgoing, invites] = await Promise.all([
+  const [friends, incoming, outgoing, blocked, invites] = await Promise.all([
     listFriends(session.user.id),
     listIncomingRequests(session.user.id),
     listOutgoingRequests(session.user.id),
+    listBlocked(session.user.id),
     listInvites(session.user.id),
   ]);
 
@@ -30,6 +32,7 @@ export default async function FriendsPage() {
         ...r,
         createdAt: r.createdAt.getTime(),
       }))}
+      blocked={blocked}
       invites={invites.map((i) => ({
         id: i.id,
         code: i.code,

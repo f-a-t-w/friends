@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
 import { FatW } from "@/components/brand";
+import { getSession } from "@/lib/session";
 import { NightSky } from "../(app)/night-sky";
 import { LineGlobe } from "./line-globe";
 
@@ -12,8 +12,7 @@ export const metadata = {
 
 /** What "/" shows to anyone who isn't signed in. See `authorized` in auth.ts. */
 export default async function WelcomePage() {
-  const session = await auth();
-  if (session?.user) redirect("/");
+  if (await getSession()) redirect("/");
 
   return (
     <main className="landing relative grid min-h-dvh flex-1 place-items-center overflow-hidden px-5 py-10">
@@ -45,18 +44,13 @@ export default async function WelcomePage() {
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <Link
-            href="/signup"
-            className="flex h-12 items-center rounded-lg bg-(--landing-action) px-6 text-lg font-semibold text-(--landing-on-action) transition-opacity hover:opacity-85"
-          >
-            Create account
-          </Link>
-          <Link
             href="/login"
-            className="flex h-12 items-center rounded-lg px-5 text-lg font-semibold underline underline-offset-4 hover:no-underline"
+            className="flex h-12 items-center rounded-lg bg-(--landing-action) px-6 text-lg font-semibold text-(--landing-on-action) transition-opacity hover:opacity-85"
           >
             Sign in
           </Link>
         </div>
+        <p className="mt-4">New here? Ask a friend for an invite link.</p>
       </div>
     </main>
   );

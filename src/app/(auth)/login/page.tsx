@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
 import { Wordmark } from "@/components/brand";
 import { Card } from "@/components/ui/controls";
+import { getSession } from "@/lib/session";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Sign in · friends" };
@@ -12,8 +11,7 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ callbackUrl?: string }>;
 }) {
-  const session = await auth();
-  if (session?.user) redirect("/");
+  if (await getSession()) redirect("/");
 
   // Auth.js's proxy redirect uses ?callbackUrl=<absolute url>.
   const { callbackUrl } = await searchParams;
@@ -30,13 +28,7 @@ export default async function LoginPage({
       </Card>
 
       <p className="text-center text-base text-muted">
-        No account?{" "}
-        <Link
-          href="/signup"
-          className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
-        >
-          Create one
-        </Link>
+        No account? Ask a friend for an invite link.
       </p>
     </div>
   );
