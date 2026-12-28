@@ -15,7 +15,9 @@ export function AuthCard({
         <Wordmark />
       </div>
       <Card className="flex flex-col gap-4 p-6">
-        <h1 className="font-heading text-center text-xl text-foreground">{title}</h1>
+        <h1 className="font-heading text-center text-xl text-foreground">
+          {title}
+        </h1>
         {children}
       </Card>
     </div>
